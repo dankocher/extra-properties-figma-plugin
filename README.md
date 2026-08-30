@@ -11,7 +11,7 @@ npm run build
 
 En Figma, importa `manifest.json` desde **Plugins → Development → Import plugin from manifest…**.
 
-Selecciona una capa compatible, activa Bevel y/o Borders y añade los bordes que necesites. El bevel funciona en rectángulos, frames y vectores cerrados de segmentos rectos; Borders también funciona por separado en círculos, paths y boolean operations. Cuando ambos estén activos, **Bevel spread angle** (5°–175°, 90° por defecto) define las dos guías que conectan las esquinas equivalentes del chaflán entre los anillos.
+Selecciona una capa compatible, activa Bevel y/o Borders y añade los bordes que necesites. El bevel funciona en rectángulos, frames y vectores cerrados de segmentos rectos; Borders también funciona por separado en círculos, paths y boolean operations. Cuando ambos estén activos, **Outer corner spread angle** e **Inner corner spread angle** (5°–175°, 90° por defecto) definen las guías del chaflán; las guías internas pueden abrirse hacia fuera o cerrarse hacia dentro.
 
 Guarda cualquier configuración como **Preset** para reutilizarla en otras capas del mismo archivo de Figma.
 

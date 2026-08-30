@@ -1,10 +1,11 @@
 export const PLUGIN_DATA_KEY = 'extra-properties-managed-style';
 export const AUXILIARY_DATA_KEY = 'extra-properties-role';
-export const STYLE_VERSION = 4;
-export const PRESET_GEOMETRY_VERSION = 2;
+export const STYLE_VERSION = 5;
+export const PRESET_GEOMETRY_VERSION = 3;
 export const DEFAULT_BEVEL_SPREAD_ANGLE = 90;
 export const MIN_BEVEL_SPREAD_ANGLE = 5;
 export const MAX_BEVEL_SPREAD_ANGLE = 175;
+export const DEFAULT_INNER_CORNER_GUIDES_OUTWARD = true;
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';
 
@@ -26,6 +27,8 @@ export interface ManagedStyle {
   bordersEnabled: boolean;
   bevelSize: number;
   bevelSpreadAngle: number;
+  innerCornerSpreadAngle: number;
+  innerCornerGuidesOutward: boolean;
   borders: BorderDefinition[];
   baseId?: string;
   backgroundId?: string;
@@ -41,11 +44,13 @@ export interface Preset {
   bordersEnabled: boolean;
   bevelSize: number;
   bevelSpreadAngle: number;
+  innerCornerSpreadAngle: number;
+  innerCornerGuidesOutward: boolean;
   geometryVersion: number;
   borders: BorderDefinition[];
 }
 
-export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'bevelSpreadAngle' | 'borders'>;
+export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'bevelSpreadAngle' | 'innerCornerSpreadAngle' | 'innerCornerGuidesOutward' | 'borders'>;
 
 export interface BorderPlacement {
   border: BorderDefinition;
@@ -68,7 +73,7 @@ export type PluginToUiMessage =
 
 export type UiToPluginMessage =
   | { type: 'ready' }
-  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; bevelSpreadAngle: number; borders: BorderDefinition[] }
+  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; bevelSpreadAngle: number; innerCornerSpreadAngle: number; innerCornerGuidesOutward: boolean; borders: BorderDefinition[] }
   | { type: 'savePreset'; name: string; profile: EditableProfile }
   | { type: 'applyPreset'; id: string }
   | { type: 'deletePreset'; id: string }
@@ -104,11 +109,14 @@ export function normalizeBevelSpreadAngle(value: unknown): number {
     : DEFAULT_BEVEL_SPREAD_ANGLE;
 }
 
-export function validateProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelSpreadAngle: number, borders: BorderDefinition[]): string | null {
+export function validateProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelSpreadAngle: number, innerCornerSpreadAngle: number, borders: BorderDefinition[]): string | null {
   if (!bevelEnabled && !bordersEnabled) return 'Enable Bevel, Borders, or both.';
   if (bevelEnabled && (!Number.isFinite(bevelSize) || bevelSize < 0)) return 'Bevel must be a number greater than or equal to 0.';
   if (bevelEnabled && bordersEnabled && bevelSize > 0 && borders.length > 0 && (!Number.isFinite(bevelSpreadAngle) || bevelSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || bevelSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) {
     return `Bevel spread angle must be between ${MIN_BEVEL_SPREAD_ANGLE}° and ${MAX_BEVEL_SPREAD_ANGLE}°.`;
+  }
+  if (bevelEnabled && bordersEnabled && bevelSize > 0 && borders.length > 0 && (!Number.isFinite(innerCornerSpreadAngle) || innerCornerSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || innerCornerSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) {
+    return `Inner corner spread angle must be between ${MIN_BEVEL_SPREAD_ANGLE}° and ${MAX_BEVEL_SPREAD_ANGLE}°.`;
   }
   for (const border of bordersEnabled ? borders : []) {
     if (!Number.isFinite(border.weight) || border.weight <= 0) return 'Every border weight must be greater than 0.';

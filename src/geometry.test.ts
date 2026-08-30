@@ -38,6 +38,29 @@ describe('contornos de bevel por guías', () => {
     expect(contour.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(true);
   });
 
+  it('abre las guías en sentido inverso en una esquina cóncava', () => {
+    const shape: Point[][] = [[
+      { x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 45 },
+      { x: 45, y: 45 }, { x: 45, y: 120 }, { x: 0, y: 120 },
+    ]];
+    const contour = buildBevelGeometry(shape, 8, 60).contoursAt(5)[0];
+    const opening = 5 * Math.tan(Math.PI / 12);
+    expect(hasPoint(contour, 53 - opening, 50)).toBe(true);
+    expect(hasPoint(contour, 50, 53 - opening)).toBe(true);
+  });
+
+  it('usa un ángulo independiente y permite cerrar las guías internas', () => {
+    const shape: Point[][] = [[
+      { x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 45 },
+      { x: 45, y: 45 }, { x: 45, y: 120 }, { x: 0, y: 120 },
+    ]];
+    const outward = buildBevelGeometry(shape, 8, 90, true, 75).contoursAt(5)[0];
+    const inward = buildBevelGeometry(shape, 8, 90, false, 75).contoursAt(5)[0];
+    const shift = 5 * Math.tan(7.5 * Math.PI / 180);
+    expect(hasPoint(outward, 53 - shift, 50)).toBe(true);
+    expect(hasPoint(inward, 53 + shift, 50)).toBe(true);
+  });
+
   it('permite offsets válidos alrededor de esquinas cóncavas', () => {
     const shape: Point[][] = [[
       { x: 0, y: 40 }, { x: 55, y: 40 }, { x: 55, y: 0 }, { x: 125, y: 0 },

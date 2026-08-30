@@ -68,14 +68,15 @@ function contourDepth(contour: Point[], allContours: Point[][]): number {
   return allContours.reduce((depth, candidate) => candidate === contour || !pointInPolygon(sample, candidate) ? depth : depth + 1, 0);
 }
 
-function buildCorners(points: Point[], allContours: Point[][], bevelSize: number, spreadAngle: number): Corner[] {
+function buildCorners(points: Point[], allContours: Point[][], bevelSize: number, spreadAngle: number, innerCornerGuidesOutward: boolean, innerCornerSpreadAngle: number): Corner[] {
   if (points.length < 3) throw new Error('A closed contour needs at least three points.');
   const polygonArea = signedArea(points);
   if (Math.abs(polygonArea) <= EPSILON) throw new Error('A bevel contour cannot have zero area.');
   const isHole = contourDepth(points, allContours) % 2 === 1;
   const clockwise = polygonArea < 0;
   const outwardMultiplier = (clockwise ? -1 : 1) * (isHole ? -1 : 1);
-  const targetRadians = spreadAngle * Math.PI / 180;
+  const outerTargetRadians = spreadAngle * Math.PI / 180;
+  const innerTargetRadians = innerCornerSpreadAngle * Math.PI / 180;
 
   return points.map((current, index) => {
     const previous = points[(index - 1 + points.length) % points.length];
@@ -92,13 +93,17 @@ function buildCorners(points: Point[], allContours: Point[][], bevelSize: number
     const outgoingNormal = scale({ x: outgoingDirection.y, y: -outgoingDirection.x }, outwardMultiplier);
     const naturalAngle = Math.atan2(cross(incomingNormal, outgoingNormal), dot(incomingNormal, outgoingNormal));
     if (Math.abs(naturalAngle) < EPSILON) throw new Error('A bevel contour contains a straight-through vertex.');
-    const desiredAngle = Math.sign(naturalAngle) * targetRadians;
+    const isConcave = cross(incomingDirection, outgoingDirection) * outwardMultiplier < 0;
+    const desiredAngle = Math.sign(naturalAngle) * (isConcave ? innerTargetRadians : outerTargetRadians);
     const rotation = (naturalAngle - desiredAngle) / 2;
+    // At concave corners, the two guide rays must open into the notch rather
+    // than close into the filled shape, so their symmetric rotation reverses.
+    const guideRotation = isConcave && innerCornerGuidesOutward ? -rotation : rotation;
     return {
       incomingAnchor,
       outgoingAnchor,
-      incomingGuide: rotate(incomingNormal, rotation),
-      outgoingGuide: rotate(outgoingNormal, -rotation),
+      incomingGuide: rotate(incomingNormal, guideRotation),
+      outgoingGuide: rotate(outgoingNormal, -guideRotation),
       incomingNormal,
       outgoingNormal,
       incomingStart: previous,
@@ -125,12 +130,13 @@ function contourAtOffset(corners: Corner[], offset: number): Point[] {
   return result;
 }
 
-export function buildBevelGeometry(contours: Point[][], bevelSize: number, spreadAngle: number): BevelGeometry {
+export function buildBevelGeometry(contours: Point[][], bevelSize: number, spreadAngle: number, innerCornerGuidesOutward = true, innerCornerSpreadAngle = spreadAngle): BevelGeometry {
   if (!Number.isFinite(bevelSize) || bevelSize < 0) throw new Error('Bevel must be a number greater than or equal to 0.');
   if (!Number.isFinite(spreadAngle) || spreadAngle < 5 || spreadAngle > 175) throw new Error('Bevel spread angle must be between 5° and 175°.');
+  if (!Number.isFinite(innerCornerSpreadAngle) || innerCornerSpreadAngle < 5 || innerCornerSpreadAngle > 175) throw new Error('Inner corner spread angle must be between 5° and 175°.');
   const cleaned = contours.map((contour) => contour.filter((point, index) => index === 0 || length(subtract(point, contour[index - 1])) > EPSILON));
   if (cleaned.some((contour) => contour.length < 3)) throw new Error('A bevel contour needs at least three points.');
-  const corners = cleaned.map((contour) => buildCorners(contour, cleaned, bevelSize, spreadAngle));
+  const corners = cleaned.map((contour) => buildCorners(contour, cleaned, bevelSize, spreadAngle, innerCornerGuidesOutward, innerCornerSpreadAngle));
   const contoursAt = (offset: number) => corners.map((contour) => contourAtOffset(contour, offset));
   contoursAt(0);
   return { contoursAt, bounds: boundsFor };
