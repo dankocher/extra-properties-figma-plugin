@@ -254,7 +254,7 @@ async function createRectBands(source: SceneNode, bevel: number, borders: Border
   }
   return created;
 }
-async function createGenericBorders(source: SceneNode, borders: BorderDefinition[], reference: SceneNode): Promise<SceneNode[]> {
+async function createGenericBorders(source: SceneNode, borders: BorderDefinition[], reference: SceneNode, bevelSource?: SceneNode, bevelSize?: number): Promise<SceneNode[]> {
   const parent = source.parent;
   if (!canContainChildren(parent) || typeof mutable(source).clone !== 'function') throw new Error('Borders cannot be added to this layer.');
   const created: SceneNode[] = []; let previous = reference;
@@ -263,8 +263,16 @@ async function createGenericBorders(source: SceneNode, borders: BorderDefinition
     let total = 0;
     const levels = lane.map((border) => ({ border, total: total += border.weight })).reverse();
     for (const { border, total: weight } of levels) {
-      const clone = mutable(source).clone() as SceneNode;
+      const bevelAmount = bevelSize === undefined ? undefined
+        : align === 'OUTSIDE' ? bevelSize + weight
+          : align === 'INSIDE' ? Math.max(0, bevelSize - weight)
+            : bevelSize + weight / 2;
+      const adjustedPaths = bevelAmount === undefined || !bevelSource ? null : vectorBevelPaths(bevelSource, bevelAmount);
+      const clone = adjustedPaths
+        ? createVectorFromPaths(adjustedPaths, `${align.toLowerCase()} border · ${border.weight}px`)
+        : mutable(source).clone() as SceneNode;
       clone.name = `${align.toLowerCase()} border · ${border.weight}px`;
+      copyPosition(clone, source);
       await mutable(clone).setFillsAsync([]);
       const rgb = hexToRgb(border.color.hex);
       await mutable(clone).setStrokesAsync([{ type: 'SOLID', color: { r: rgb.r / 255, g: rgb.g / 255, b: rgb.b / 255 }, opacity: border.color.opacity / 100 }]);
@@ -322,7 +330,7 @@ async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, beve
 
   const borderNodes = !bordersEnabled ? [] : isRectangleLike(source)
     ? await createRectBands(source, bevelEnabled ? bevelSize : 0, borders, anchor)
-    : await createGenericBorders(anchor, borders, anchor);
+    : await createGenericBorders(anchor, borders, anchor, bevelEnabled ? source : undefined, bevelEnabled ? bevelSize : undefined);
   const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, borders, baseId, backgroundId, maskId, borderIds: borderNodes.map((node) => node.id) };
   setStyle(style, [source, anchor]);
   [anchor, ...borderNodes].forEach((node) => setAuxiliary(node, source.id, 'visual'));

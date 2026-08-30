@@ -44,5 +44,6 @@ describe('geometría de bordes', () => {
     const svg = chamferBandSvg(100, 60, 12, 0, 4);
     expect(svg).toContain('fill-rule="evenodd"');
     expect(svg).toContain('width="108"');
+    expect(svg).toContain('M 16 0');
   });
 });

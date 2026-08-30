@@ -158,12 +158,13 @@ export function chamferSvg(width: number, height: number, bevelSize: number): st
 /** A filled, even-odd ring between two parallel chamfer contours. */
 export function chamferBandSvg(width: number, height: number, bevelSize: number, innerOffset: number, outerOffset: number): string {
   if (outerOffset < innerOffset) throw new Error('Outer border offset must be greater than its inner offset.');
-  const diagonal = Math.SQRT2 - 1;
   const contour = (offset: number, x = 0, y = 0) => {
     const contourWidth = width + offset * 2;
     const contourHeight = height + offset * 2;
     if (contourWidth <= 0 || contourHeight <= 0) throw new Error('A border is too wide for this layer.');
-    const contourBevel = clamp(bevelSize - offset * diagonal, 0, Math.min(contourWidth, contourHeight) / 2);
+    // The visual bevel grows with every outward border and shrinks toward the
+    // interior, so the diagonal hierarchy remains consistent across rings.
+    const contourBevel = clamp(bevelSize + offset, 0, Math.min(contourWidth, contourHeight) / 2);
     return chamferPathAt(contourWidth, contourHeight, contourBevel, x, y);
   };
   const innerShift = outerOffset - innerOffset;
