@@ -111,6 +111,14 @@ function insertAfter(parent: BaseNode & ChildrenMixin, reference: SceneNode, nod
   const index = parent.children.findIndex((child) => child.id === reference.id);
   parent.insertChild(index < 0 ? parent.children.length : index + 1, node);
 }
+function groupGeneratedNodes(parent: BaseNode & ChildrenMixin, nodes: SceneNode[], name: string): GroupNode | null {
+  if (nodes.length === 0) return null;
+  const index = parent.children.findIndex((child) => child.id === nodes[0].id);
+  const group = figma.group(nodes, parent, index < 0 ? parent.children.length : index);
+  group.name = name;
+  setAbsoluteIfNeeded(group, parent);
+  return group;
+}
 function setAbsoluteIfNeeded(node: SceneNode, parent: BaseNode | null): void {
   if (mutable(parent)?.layoutMode && mutable(parent).layoutMode !== 'NONE' && 'layoutPositioning' in mutable(node)) {
     mutable(node).layoutPositioning = 'ABSOLUTE';
@@ -295,6 +303,7 @@ async function restoreFrameSurface(frame: SceneNode, backgroundId: string | unde
 async function cleanup(style: ManagedStyle): Promise<SceneNode | null> {
   const source = await asSceneNode(style.sourceId); if (!source) return null;
   if (style.kind === 'frame') await restoreFrameSurface(source, style.backgroundId);
+  await removeNode(style.containerId);
   await Promise.all([...style.borderIds, style.baseId, style.backgroundId, style.maskId].map(removeNode));
   if (style.kind === 'replacement') source.visible = true;
   clearData(source); return source;
@@ -331,10 +340,13 @@ async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, beve
   const borderNodes = !bordersEnabled ? [] : isRectangleLike(source)
     ? await createRectBands(source, bevelEnabled ? bevelSize : 0, borders, anchor)
     : await createGenericBorders(anchor, borders, anchor, bevelEnabled ? source : undefined, bevelEnabled ? bevelSize : undefined);
-  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, borders, baseId, backgroundId, maskId, borderIds: borderNodes.map((node) => node.id) };
-  setStyle(style, [source, anchor]);
-  [anchor, ...borderNodes].forEach((node) => setAuxiliary(node, source.id, 'visual'));
-  figma.currentPage.selection = [anchor];
+  const parent = source.parent;
+  const nodesToGroup = kind === 'replacement' ? [anchor, ...borderNodes] : borderNodes;
+  const container = canContainChildren(parent) ? groupGeneratedNodes(parent, nodesToGroup, `Extra Properties · ${source.name}`) : null;
+  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, borders, baseId, backgroundId, maskId, containerId: container?.id, borderIds: borderNodes.map((node) => node.id) };
+  setStyle(style, [source, anchor, ...(container ? [container] : [])]);
+  [anchor, ...borderNodes, ...(container ? [container] : [])].forEach((node) => setAuxiliary(node, source.id, 'visual'));
+  figma.currentPage.selection = [kind === 'replacement' && container ? container : anchor];
   post({ type: 'notice', tone: 'success', message: 'Properties applied successfully.' }); await notifySelection();
 }
 async function restoreProfile(): Promise<void> {

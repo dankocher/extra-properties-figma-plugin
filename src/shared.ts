@@ -25,6 +25,7 @@ export interface ManagedStyle {
   baseId?: string;
   backgroundId?: string;
   maskId?: string;
+  containerId?: string;
   borderIds: string[];
 }
 
