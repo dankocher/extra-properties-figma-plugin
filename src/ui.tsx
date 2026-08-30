@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  makeId,
+  normalizeHex,
+  type BorderDefinition,
+  type PluginToUiMessage,
+  type UiSelection,
+} from './shared';
+import './ui.css';
+
+const defaultSelection: UiSelection = {
+  label: 'Select a layer',
+  compatible: false,
+  reason: 'Select a rectangle or frame to get started.',
+  managed: false,
+};
+
+function newBorder(): BorderDefinition {
+  return {
+    id: makeId(),
+    align: 'OUTSIDE',
+    weight: 1,
+    color: { hex: '#000000', opacity: 100 },
+  };
+}
+
+function post(message: unknown): void {
+  parent.postMessage({ pluginMessage: message }, '*');
+}
+
+function App() {
+  const [selection, setSelection] = useState<UiSelection>(defaultSelection);
+  const [bevelSize, setBevelSize] = useState(8);
+  const [borders, setBorders] = useState<BorderDefinition[]>([]);
+  const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
+
+  useEffect(() => {
+    const listener = (event: MessageEvent<{ pluginMessage?: PluginToUiMessage }>) => {
+      const message = event.data.pluginMessage;
+      if (!message) return;
+      if (message.type === 'selection') {
+        setSelection(message.payload);
+        if (message.payload.profile) {
+          setBevelSize(message.payload.profile.bevelSize);
+          setBorders(message.payload.profile.borders);
+        } else if (!message.payload.compatible) {
+          setBorders([]);
+        }
+      }
+      if (message.type === 'notice') setNotice({ message: message.message, tone: message.tone });
+    };
+    window.addEventListener('message', listener);
+    post({ type: 'ready' });
+    return () => window.removeEventListener('message', listener);
+  }, []);
+
+  const valid = useMemo(() => {
+    if (!selection.compatible || !Number.isFinite(bevelSize) || bevelSize < 0) return false;
+    return borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
+  }, [bevelSize, borders, selection.compatible]);
+
+  function updateBorder(id: string, patch: Partial<BorderDefinition>): void {
+    setBorders((current) => current.map((border) => border.id === id ? { ...border, ...patch } : border));
+  }
+
+  function updateColor(id: string, patch: Partial<BorderDefinition['color']>): void {
+    setBorders((current) => current.map((border) => border.id === id ? { ...border, color: { ...border.color, ...patch } } : border));
+  }
+
+  function moveBorder(index: number, direction: -1 | 1): void {
+    setBorders((current) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
+  }
+
+  return (
+    <main>
+      <header>
+        <div>
+          <p className="eyebrow">EXTRA PROPERTIES</p>
+          <h1>Bevels &amp; borders</h1>
+        </div>
+        <button className="icon-button" title="Close plugin" onClick={() => post({ type: 'close' })}>×</button>
+      </header>
+
+      <section className={`selection ${selection.compatible ? 'selection--ok' : ''}`}>
+        <span className="selection-dot" />
+        <div>
+          <strong>{selection.label}</strong>
+          <p>{selection.compatible ? (selection.managed ? 'Existing settings loaded.' : 'Ready to configure.') : selection.reason}</p>
+        </div>
+      </section>
+
+      <section className="panel-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">SHAPE</p>
+            <h2>Bevel</h2>
+          </div>
+          <label className="compact-field">
+            <input
+              aria-label="Bevel size in pixels"
+              type="number"
+              min="0"
+              step="1"
+              value={Number.isFinite(bevelSize) ? bevelSize : ''}
+              onChange={(event) => setBevelSize(Number(event.target.value))}
+              disabled={!selection.compatible}
+            />
+            <span>px</span>
+          </label>
+        </div>
+        <p className="hint">Applies the same diagonal cut to all four corners.</p>
+      </section>
+
+      <section className="panel-section borders-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">APPEARANCE</p>
+            <h2>Borders</h2>
+          </div>
+          <button className="secondary" disabled={!selection.compatible} onClick={() => setBorders((current) => [...current, newBorder()])}>+ Add</button>
+        </div>
+
+        {borders.length === 0 ? (
+          <div className="empty-state">No extra borders. You can apply only the bevel.</div>
+        ) : borders.map((border, index) => {
+          const color = normalizeHex(border.color.hex) ?? '#000000';
+          return (
+            <article className="border-card" key={border.id}>
+              <div className="border-card__top">
+                <span>Border {index + 1}</span>
+                <div className="row-actions">
+                  <button title="Move border up" disabled={!selection.compatible || index === 0} onClick={() => moveBorder(index, -1)}>↑</button>
+                  <button title="Move border down" disabled={!selection.compatible || index === borders.length - 1} onClick={() => moveBorder(index, 1)}>↓</button>
+                  <button title="Remove border" disabled={!selection.compatible} onClick={() => setBorders((current) => current.filter((item) => item.id !== border.id))}>×</button>
+                </div>
+              </div>
+              <div className="field-grid">
+                <label>
+                  <span>Alignment</span>
+                  <select value={border.align} disabled={!selection.compatible} onChange={(event) => updateBorder(border.id, { align: event.target.value as BorderDefinition['align'] })}>
+                    <option value="OUTSIDE">Outside</option>
+                    <option value="CENTER">Center</option>
+                    <option value="INSIDE">Inside</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Weight</span>
+                  <div className="input-with-suffix"><input type="number" min="0.1" step="0.1" value={border.weight} disabled={!selection.compatible} onChange={(event) => updateBorder(border.id, { weight: Number(event.target.value) })} /><em>px</em></div>
+                </label>
+                <label>
+                  <span>Color</span>
+                  <div className="color-control">
+                    <input aria-label={`Color picker for border ${index + 1}`} type="color" value={color} disabled={!selection.compatible} onChange={(event) => updateColor(border.id, { hex: event.target.value.toUpperCase() })} />
+                    <input aria-label={`Hex value for border ${index + 1}`} value={border.color.hex} disabled={!selection.compatible} spellCheck="false" onChange={(event) => updateColor(border.id, { hex: event.target.value })} onBlur={() => { const normalized = normalizeHex(border.color.hex); if (normalized) updateColor(border.id, { hex: normalized }); }} />
+                  </div>
+                </label>
+                <label>
+                  <span>Opacity</span>
+                  <div className="input-with-suffix"><input type="number" min="0" max="100" step="1" value={border.color.opacity} disabled={!selection.compatible} onChange={(event) => updateColor(border.id, { opacity: Number(event.target.value) })} /><em>%</em></div>
+                </label>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      {notice && <p className={`notice notice--${notice.tone}`}>{notice.message}</p>}
+
+      <footer>
+        {selection.managed && <button className="danger" onClick={() => post({ type: 'restore' })}>Restore original</button>}
+        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelSize, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
+      </footer>
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);

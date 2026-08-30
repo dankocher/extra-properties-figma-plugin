@@ -1,0 +1,27 @@
+{
+  "name": "extra-properties-figma-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plugin de Figma para chaflanes y bordes múltiples.",
+  "scripts": {
+    "dev": "concurrently \"vite build --watch --config vite.plugin.config.ts\" \"vite build --watch\"",
+    "build": "vite build --config vite.plugin.config.ts && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.117.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3",
+    "vite": "^7.1.0",
+    "vite-plugin-singlefile": "^2.3.3",
+    "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  }
+}
