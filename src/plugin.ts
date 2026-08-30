@@ -189,7 +189,7 @@ function bevelPolygon(points: Point[], amount: number): Point[] {
   }
   return result;
 }
-function vectorBevelSvg(source: SceneNode, amount: number): string | null {
+function vectorBevelPaths(source: SceneNode, amount: number): VectorPath[] | null {
   const paths = vectorPaths(source);
   if (!paths?.length) return null;
   const polygons = paths.map((path) => parseLinearPath(path.data));
@@ -198,13 +198,23 @@ function vectorBevelSvg(source: SceneNode, amount: number): string | null {
     const beveled = bevelPolygon(polygon, amount);
     return `M ${beveled.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`;
   }).join(' ');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${source.width}" height="${source.height}" viewBox="0 0 ${source.width} ${source.height}"><path fill-rule="evenodd" d="${d}"/></svg>`;
+  return [{ windingRule: 'EVENODD', data: d }];
 }
 function isRectangleLike(node: SceneNode): boolean { return node.type === 'RECTANGLE' || node.type === 'FRAME'; }
+function createVectorFromPaths(paths: VectorPath[], name: string): VectorNode {
+  const vector = figma.createVector();
+  vector.vectorPaths = paths;
+  vector.name = name;
+  return vector;
+}
 function createReplacement(source: SceneNode, bevel: number): VectorNode {
-  const svg = source.type === 'RECTANGLE' ? chamferSvg(source.width, source.height, bevel) : vectorBevelSvg(source, bevel);
-  if (!svg) throw new Error('Bevel geometry requires a rectangle, frame, or a closed vector made of straight segments. You can still apply Borders to circles and curved paths.');
-  const vector = createVectorFromSvg(svg, `Bevel · ${source.name}`);
+  const vector = source.type === 'RECTANGLE'
+    ? createVectorFromSvg(chamferSvg(source.width, source.height, bevel), `Bevel · ${source.name}`)
+    : (() => {
+      const paths = vectorBevelPaths(source, bevel);
+      if (!paths) throw new Error('Bevel geometry requires a rectangle, frame, or a closed vector made of straight segments. You can still apply Borders to circles and curved paths.');
+      return createVectorFromPaths(paths, `Bevel · ${source.name}`);
+    })();
   copyPosition(vector, source);
   return vector;
 }
