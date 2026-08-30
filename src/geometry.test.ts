@@ -38,6 +38,14 @@ describe('contornos de bevel por guías', () => {
     expect(contour.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(true);
   });
 
+  it('permite offsets válidos alrededor de esquinas cóncavas', () => {
+    const shape: Point[][] = [[
+      { x: 0, y: 40 }, { x: 55, y: 40 }, { x: 55, y: 0 }, { x: 125, y: 0 },
+      { x: 125, y: 40 }, { x: 180, y: 40 }, { x: 180, y: 120 }, { x: 0, y: 120 },
+    ]];
+    expect(() => buildBevelGeometry(shape, 10, 90).contoursAt(12)).not.toThrow();
+  });
+
   it('preserva contornos interiores para usar la regla even-odd', () => {
     const outer: Point[] = [{ x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 120 }, { x: 0, y: 120 }];
     const hole: Point[] = [{ x: 35, y: 35 }, { x: 85, y: 35 }, { x: 85, y: 85 }, { x: 35, y: 85 }];

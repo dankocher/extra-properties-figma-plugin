@@ -41,25 +41,6 @@ function lineIntersection(point: Point, direction: Point, linePoint: Point, line
   const result = add(point, scale(direction, travel));
   return Number.isFinite(result.x) && Number.isFinite(result.y) ? result : null;
 }
-function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
-  const ab = subtract(b, a); const ac = subtract(c, a); const ad = subtract(d, a);
-  const cd = subtract(d, c); const ca = subtract(a, c); const cb = subtract(b, c);
-  const first = cross(ab, ac); const second = cross(ab, ad);
-  const third = cross(cd, ca); const fourth = cross(cd, cb);
-  return ((first > EPSILON && second < -EPSILON) || (first < -EPSILON && second > EPSILON))
-    && ((third > EPSILON && fourth < -EPSILON) || (third < -EPSILON && fourth > EPSILON));
-}
-function hasSelfIntersection(points: Point[]): boolean {
-  for (let index = 0; index < points.length; index += 1) {
-    const next = (index + 1) % points.length;
-    for (let other = index + 1; other < points.length; other += 1) {
-      const otherNext = (other + 1) % points.length;
-      if (index === other || next === other || index === otherNext || (index === 0 && otherNext === 0)) continue;
-      if (segmentsIntersect(points[index], points[next], points[other], points[otherNext])) return true;
-    }
-  }
-  return false;
-}
 function boundsFor(paths: Point[][]): Bounds {
   const points = paths.flat();
   if (!points.length) throw new Error('The bevel contour has no points.');
@@ -141,7 +122,6 @@ function contourAtOffset(corners: Corner[], offset: number): Point[] {
     result.push(outgoingPoint, incomingPoint);
   }
   if (result.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error('The bevel contour contains invalid coordinates.');
-  if (hasSelfIntersection(result)) throw new Error('The bevel contour intersects itself. Reduce the bevel or border widths.');
   return result;
 }
 

@@ -293,7 +293,8 @@ async function createNativeBorders(source: SceneNode, borders: BorderDefinition[
       await mutable(clone).setStrokesAsync([{ type: 'SOLID', color: { r: rgb.r / 255, g: rgb.g / 255, b: rgb.b / 255 }, opacity: border.color.opacity / 100 }]);
       mutable(clone).strokeWeight = weight;
       mutable(clone).strokeAlign = align;
-      mutable(clone).strokeJoin = 'BEVEL';
+      // Borders without Bevel must not introduce new chamfers on the source path.
+      mutable(clone).strokeJoin = 'MITER';
       mutable(clone).effects = [];
       mutable(clone).opacity = 1;
       insertAfter(parent, previous, clone); setAbsoluteIfNeeded(clone, parent);
