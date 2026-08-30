@@ -150,12 +150,12 @@ function vectorPaths(node: SceneNode): ReadonlyArray<VectorPath> | null {
   return Array.isArray(paths) ? paths : null;
 }
 function parseLinearPath(data: string): Point[] | null {
-  const tokens = [...data.matchAll(/[MLHVZmlhvz]|-?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/g)].map((match) => match[0]);
+  const tokens = [...data.matchAll(/[A-Za-z]|-?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?/g)].map((match) => match[0]);
   const points: Point[] = [];
   let command = ''; let index = 0; let x = 0; let y = 0; let closed = false;
   const number = () => Number(tokens[index++]);
   while (index < tokens.length) {
-    if (/^[MLHVZmlhvz]$/.test(tokens[index])) command = tokens[index++];
+    if (/^[A-Za-z]$/.test(tokens[index])) command = tokens[index++];
     const upper = command.toUpperCase();
     const relative = command === command.toLowerCase();
     if (upper === 'Z') { closed = true; command = ''; continue; }
@@ -173,9 +173,11 @@ function parseLinearPath(data: string): Point[] | null {
       const nextY = number(); y = relative ? y + nextY : nextY; points.push({ x, y });
     } else return null;
   }
-  return closed && points.length >= 3 ? points : null;
+  const unique = points.filter((point, pointIndex) => pointIndex === 0 || Math.hypot(point.x - points[pointIndex - 1].x, point.y - points[pointIndex - 1].y) > 0.0001);
+  if (unique.length > 1 && Math.hypot(unique[0].x - unique[unique.length - 1].x, unique[0].y - unique[unique.length - 1].y) <= 0.0001) unique.pop();
+  return closed && unique.length >= 3 ? unique : null;
 }
-function bevelPolygon(points: Point[], amount: number): Point[] {
+function bevelPolygon(points: Point[], amount: number): Point[] | null {
   const result: Point[] = [];
   for (let i = 0; i < points.length; i += 1) {
     const previous = points[(i - 1 + points.length) % points.length];
@@ -183,19 +185,21 @@ function bevelPolygon(points: Point[], amount: number): Point[] {
     const next = points[(i + 1) % points.length];
     const inLength = Math.hypot(current.x - previous.x, current.y - previous.y);
     const outLength = Math.hypot(next.x - current.x, next.y - current.y);
+    if (inLength <= 0.0001 || outLength <= 0.0001) return null;
     const cut = Math.min(amount, inLength * 0.45, outLength * 0.45);
     result.push({ x: current.x + (previous.x - current.x) * cut / inLength, y: current.y + (previous.y - current.y) * cut / inLength });
     result.push({ x: current.x + (next.x - current.x) * cut / outLength, y: current.y + (next.y - current.y) * cut / outLength });
   }
-  return result;
+  return result.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y)) ? result : null;
 }
 function vectorBevelPaths(source: SceneNode, amount: number): VectorPath[] | null {
   const paths = vectorPaths(source);
   if (!paths?.length) return null;
   const polygons = paths.map((path) => parseLinearPath(path.data));
   if (polygons.some((polygon) => !polygon)) return null;
-  const d = (polygons as Point[][]).map((polygon) => {
-    const beveled = bevelPolygon(polygon, amount);
+  const beveledPolygons = (polygons as Point[][]).map((polygon) => bevelPolygon(polygon, amount));
+  if (beveledPolygons.some((polygon) => !polygon)) return null;
+  const d = (beveledPolygons as Point[][]).map((beveled) => {
     return `M ${beveled.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`;
   }).join(' ');
   return [{ windingRule: 'EVENODD', data: d }];
