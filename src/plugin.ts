@@ -6,7 +6,9 @@ import {
   chamferSvg,
   hexToRgb,
   type BorderDefinition,
+  type EditableProfile,
   type ManagedStyle,
+  type Preset,
   type PluginToUiMessage,
   type UiSelection,
   type UiToPluginMessage,
@@ -16,6 +18,7 @@ import {
 type MutableNode = Record<string, any>;
 type Point = { x: number; y: number };
 type BorderBand = { border: BorderDefinition; inner: number; outer: number };
+const PRESETS_DATA_KEY = 'extra-properties-presets';
 
 figma.showUI(__html__, { width: 400, height: 700, themeColors: true, title: 'Extra Properties' });
 
@@ -83,6 +86,15 @@ async function selectionPayload(): Promise<UiSelection> {
   };
 }
 async function notifySelection(): Promise<void> { post({ type: 'selection', payload: await selectionPayload() }); }
+
+function readPresets(): Preset[] {
+  try {
+    const presets = JSON.parse(figma.root.getPluginData(PRESETS_DATA_KEY)) as Preset[];
+    return Array.isArray(presets) ? presets.filter((preset) => preset?.id && preset?.name) : [];
+  } catch { return []; }
+}
+function postPresets(): void { post({ type: 'presets', presets: readPresets() }); }
+function writePresets(presets: Preset[]): void { figma.root.setPluginData(PRESETS_DATA_KEY, JSON.stringify(presets)); }
 
 function setStyle(style: ManagedStyle, nodes: BaseNode[]): void {
   const encoded = JSON.stringify(style);
@@ -308,12 +320,39 @@ async function restoreProfile(): Promise<void> {
   const source = await cleanup(resolved.target.style); if (!source) throw new Error('The original layer could not be found.');
   figma.currentPage.selection = [source]; post({ type: 'notice', tone: 'success', message: 'The original layer was restored.' }); await notifySelection();
 }
+function savePreset(name: string, profile: EditableProfile): void {
+  const trimmedName = name.trim();
+  if (!trimmedName) throw new Error('Enter a name for the preset.');
+  const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.borders);
+  if (error) throw new Error(error);
+  const presets = readPresets();
+  const existingIndex = presets.findIndex((preset) => preset.name.toLocaleLowerCase() === trimmedName.toLocaleLowerCase());
+  const preset: Preset = { id: existingIndex >= 0 ? presets[existingIndex].id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, ...cloneValue(profile) };
+  if (existingIndex >= 0) presets[existingIndex] = preset; else presets.push(preset);
+  writePresets(presets); postPresets();
+  post({ type: 'notice', tone: 'success', message: existingIndex >= 0 ? 'Preset updated.' : 'Preset saved.' });
+}
+async function applyPreset(id: string): Promise<void> {
+  const preset = readPresets().find((item) => item.id === id);
+  if (!preset) throw new Error('That preset no longer exists.');
+  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, cloneValue(preset.borders));
+  post({ type: 'notice', tone: 'success', message: `Preset “${preset.name}” applied.` });
+}
+function deletePreset(id: string): void {
+  const presets = readPresets();
+  const next = presets.filter((preset) => preset.id !== id);
+  if (next.length === presets.length) throw new Error('That preset no longer exists.');
+  writePresets(next); postPresets(); post({ type: 'notice', tone: 'success', message: 'Preset deleted.' });
+}
 
 figma.on('selectionchange', () => { void notifySelection(); });
 figma.ui.onmessage = async (message: UiToPluginMessage) => {
   try {
-    if (message.type === 'ready') await notifySelection();
+    if (message.type === 'ready') { await notifySelection(); postPresets(); }
     if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.borders);
+    if (message.type === 'savePreset') savePreset(message.name, message.profile);
+    if (message.type === 'applyPreset') await applyPreset(message.id);
+    if (message.type === 'deletePreset') deletePreset(message.id);
     if (message.type === 'restore') await restoreProfile();
     if (message.type === 'close') figma.closePlugin();
   } catch (error) { post({ type: 'notice', tone: 'error', message: error instanceof Error ? error.message : 'An unexpected error occurred.' }); }

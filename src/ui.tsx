@@ -4,6 +4,7 @@ import {
   makeId,
   normalizeHex,
   type BorderDefinition,
+  type Preset,
   type PluginToUiMessage,
   type UiSelection,
 } from './shared';
@@ -35,6 +36,8 @@ function App() {
   const [bevelEnabled, setBevelEnabled] = useState(true);
   const [bordersEnabled, setBordersEnabled] = useState(true);
   const [borders, setBorders] = useState<BorderDefinition[]>([]);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [presetName, setPresetName] = useState('');
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
 
   useEffect(() => {
@@ -53,6 +56,7 @@ function App() {
         }
       }
       if (message.type === 'notice') setNotice({ message: message.message, tone: message.tone });
+      if (message.type === 'presets') setPresets(message.presets);
     };
     window.addEventListener('message', listener);
     post({ type: 'ready' });
@@ -125,6 +129,28 @@ function App() {
           </label>
         </div>
         <p className="hint">Works independently from Borders. Closed linear vectors bevel both outer and inner corners.</p>
+      </section>
+
+      <section className="panel-section presets-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">REUSABLE STYLES</p>
+            <h2>Presets</h2>
+          </div>
+          <span className="preset-count">{presets.length}</span>
+        </div>
+        <div className="preset-save">
+          <input aria-label="Preset name" placeholder="Preset name" value={presetName} onChange={(event) => setPresetName(event.target.value)} />
+          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, borders } }); setPresetName(''); }}>Save</button>
+        </div>
+        {presets.length === 0 ? <p className="preset-empty">Save the current Bevel and Borders settings to reuse them in this file.</p> : (
+          <div className="preset-list">
+            {presets.map((preset) => <div className="preset-row" key={preset.id}>
+              <span title={preset.name}>{preset.name}</span>
+              <div><button className="preset-apply" disabled={!selection.compatible} onClick={() => post({ type: 'applyPreset', id: preset.id })}>Apply</button><button className="preset-delete" title={`Delete ${preset.name}`} onClick={() => post({ type: 'deletePreset', id: preset.id })}>×</button></div>
+            </div>)}
+          </div>
+        )}
       </section>
 
       <section className="panel-section borders-section">

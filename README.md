@@ -13,6 +13,8 @@ En Figma, importa `manifest.json` desde **Plugins → Development → Import plu
 
 Selecciona una capa compatible, activa Bevel y/o Borders y añade los bordes que necesites. El bevel funciona en rectángulos, frames y vectores cerrados de segmentos rectos; Borders también funciona por separado en círculos, paths y boolean operations.
 
+Guarda cualquier configuración como **Preset** para reutilizarla en otras capas del mismo archivo de Figma.
+
 ## Desarrollo
 
 ```bash

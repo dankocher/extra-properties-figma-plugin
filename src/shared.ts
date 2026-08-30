@@ -28,6 +28,17 @@ export interface ManagedStyle {
   borderIds: string[];
 }
 
+export interface Preset {
+  id: string;
+  name: string;
+  bevelEnabled: boolean;
+  bordersEnabled: boolean;
+  bevelSize: number;
+  borders: BorderDefinition[];
+}
+
+export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'borders'>;
+
 export interface BorderPlacement {
   border: BorderDefinition;
   /** Positive values inset the contour; negative values expand it. */
@@ -38,17 +49,21 @@ export interface UiSelection {
   label: string;
   compatible: boolean;
   reason?: string;
-  profile?: Pick<ManagedStyle, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'borders'>;
+  profile?: EditableProfile;
   managed: boolean;
 }
 
 export type PluginToUiMessage =
   | { type: 'selection'; payload: UiSelection }
+  | { type: 'presets'; presets: Preset[] }
   | { type: 'notice'; message: string; tone: 'success' | 'error' | 'info' };
 
 export type UiToPluginMessage =
   | { type: 'ready' }
   | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; borders: BorderDefinition[] }
+  | { type: 'savePreset'; name: string; profile: EditableProfile }
+  | { type: 'applyPreset'; id: string }
+  | { type: 'deletePreset'; id: string }
   | { type: 'restore' }
   | { type: 'close' };
 
