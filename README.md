@@ -11,7 +11,7 @@ npm run build
 
 En Figma, importa `manifest.json` desde **Plugins → Development → Import plugin from manifest…**.
 
-Selecciona una capa compatible, activa Bevel y/o Borders y añade los bordes que necesites. El bevel funciona en rectángulos, frames y vectores cerrados de segmentos rectos; Borders también funciona por separado en círculos, paths y boolean operations.
+Selecciona una capa compatible, activa Bevel y/o Borders y añade los bordes que necesites. El bevel funciona en rectángulos, frames y vectores cerrados de segmentos rectos; Borders también funciona por separado en círculos, paths y boolean operations. Cuando ambos estén activos, **Border progression angle** (5°–85°, 45° por defecto) controla la apertura del chaflán entre cada anillo de borde.
 
 Guarda cualquier configuración como **Preset** para reutilizarla en otras capas del mismo archivo de Figma.
 

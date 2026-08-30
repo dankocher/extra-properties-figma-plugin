@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { chamferBandSvg, chamferPath, computeBorderPlacements, normalizeHex, validateProfile, type BorderDefinition } from './shared';
+import {
+  DEFAULT_BEVEL_PROGRESS_ANGLE,
+  MAX_BEVEL_PROGRESS_ANGLE,
+  MIN_BEVEL_PROGRESS_ANGLE,
+  bevelAtOffset,
+  chamferBandSvg,
+  chamferPath,
+  computeBorderPlacements,
+  normalizeBevelProgressAngle,
+  normalizeHex,
+  validateProfile,
+  type BorderDefinition,
+} from './shared';
 
 const border = (id: string, align: BorderDefinition['align'], weight: number): BorderDefinition => ({
   id,
@@ -17,10 +29,17 @@ describe('normalización y validación', () => {
   });
 
   it('rechaza pesos y opacidades inválidos', () => {
-    expect(validateProfile(true, true, 8, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
+    expect(validateProfile(true, true, 8, 45, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
     const invalidOpacity = border('a', 'INSIDE', 1);
     invalidOpacity.color.opacity = 101;
-    expect(validateProfile(true, true, 8, [invalidOpacity])).toMatch(/opacity/);
+    expect(validateProfile(true, true, 8, 45, [invalidOpacity])).toMatch(/opacity/);
+  });
+
+  it('normaliza, limita y valida el ángulo de progresión', () => {
+    expect(normalizeBevelProgressAngle(undefined)).toBe(DEFAULT_BEVEL_PROGRESS_ANGLE);
+    expect(normalizeBevelProgressAngle(1)).toBe(MIN_BEVEL_PROGRESS_ANGLE);
+    expect(normalizeBevelProgressAngle(99)).toBe(MAX_BEVEL_PROGRESS_ANGLE);
+    expect(validateProfile(true, true, 8, 4, [border('a', 'INSIDE', 1)])).toMatch(/angle/);
   });
 });
 
@@ -45,5 +64,16 @@ describe('geometría de bordes', () => {
     expect(svg).toContain('fill-rule="evenodd"');
     expect(svg).toContain('width="108"');
     expect(svg).toContain('M 16 0');
+  });
+
+  it('uses the angle to progress bevels across signed offsets', () => {
+    expect(bevelAtOffset(12, 4, 45)).toBeCloseTo(16, 10);
+    expect(bevelAtOffset(12, 4, 20)).toBeGreaterThan(bevelAtOffset(12, 4, 45));
+    expect(bevelAtOffset(12, -4, 20)).toBeLessThan(12);
+  });
+
+  it('limits an aggressive progression to the available contour size', () => {
+    const svg = chamferBandSvg(20, 20, 8, -7, -4, 5);
+    expect(svg).toContain('fill-rule="evenodd"');
   });
 });
