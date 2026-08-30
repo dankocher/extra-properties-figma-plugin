@@ -1,9 +1,10 @@
 export const PLUGIN_DATA_KEY = 'extra-properties-managed-style';
 export const AUXILIARY_DATA_KEY = 'extra-properties-role';
-export const STYLE_VERSION = 3;
-export const DEFAULT_BEVEL_PROGRESS_ANGLE = 45;
-export const MIN_BEVEL_PROGRESS_ANGLE = 5;
-export const MAX_BEVEL_PROGRESS_ANGLE = 85;
+export const STYLE_VERSION = 4;
+export const PRESET_GEOMETRY_VERSION = 2;
+export const DEFAULT_BEVEL_SPREAD_ANGLE = 90;
+export const MIN_BEVEL_SPREAD_ANGLE = 5;
+export const MAX_BEVEL_SPREAD_ANGLE = 175;
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';
 
@@ -24,7 +25,7 @@ export interface ManagedStyle {
   bevelEnabled: boolean;
   bordersEnabled: boolean;
   bevelSize: number;
-  bevelProgressAngle: number;
+  bevelSpreadAngle: number;
   borders: BorderDefinition[];
   baseId?: string;
   backgroundId?: string;
@@ -39,11 +40,12 @@ export interface Preset {
   bevelEnabled: boolean;
   bordersEnabled: boolean;
   bevelSize: number;
-  bevelProgressAngle: number;
+  bevelSpreadAngle: number;
+  geometryVersion: number;
   borders: BorderDefinition[];
 }
 
-export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'bevelProgressAngle' | 'borders'>;
+export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'bevelSpreadAngle' | 'borders'>;
 
 export interface BorderPlacement {
   border: BorderDefinition;
@@ -66,7 +68,7 @@ export type PluginToUiMessage =
 
 export type UiToPluginMessage =
   | { type: 'ready' }
-  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; bevelProgressAngle: number; borders: BorderDefinition[] }
+  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; bevelSpreadAngle: number; borders: BorderDefinition[] }
   | { type: 'savePreset'; name: string; profile: EditableProfile }
   | { type: 'applyPreset'; id: string }
   | { type: 'deletePreset'; id: string }
@@ -96,22 +98,17 @@ export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
 }
 
-export function normalizeBevelProgressAngle(value: unknown): number {
+export function normalizeBevelSpreadAngle(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
-    ? clamp(value, MIN_BEVEL_PROGRESS_ANGLE, MAX_BEVEL_PROGRESS_ANGLE)
-    : DEFAULT_BEVEL_PROGRESS_ANGLE;
+    ? clamp(value, MIN_BEVEL_SPREAD_ANGLE, MAX_BEVEL_SPREAD_ANGLE)
+    : DEFAULT_BEVEL_SPREAD_ANGLE;
 }
 
-export function bevelAtOffset(bevelSize: number, offset: number, angle: number): number {
-  const radians = normalizeBevelProgressAngle(angle) * Math.PI / 180;
-  return bevelSize + offset / Math.tan(radians);
-}
-
-export function validateProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelProgressAngle: number, borders: BorderDefinition[]): string | null {
+export function validateProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelSpreadAngle: number, borders: BorderDefinition[]): string | null {
   if (!bevelEnabled && !bordersEnabled) return 'Enable Bevel, Borders, or both.';
   if (bevelEnabled && (!Number.isFinite(bevelSize) || bevelSize < 0)) return 'Bevel must be a number greater than or equal to 0.';
-  if (bevelEnabled && bordersEnabled && borders.length > 0 && (!Number.isFinite(bevelProgressAngle) || bevelProgressAngle < MIN_BEVEL_PROGRESS_ANGLE || bevelProgressAngle > MAX_BEVEL_PROGRESS_ANGLE)) {
-    return `Bevel progression angle must be between ${MIN_BEVEL_PROGRESS_ANGLE}° and ${MAX_BEVEL_PROGRESS_ANGLE}°.`;
+  if (bevelEnabled && bordersEnabled && bevelSize > 0 && borders.length > 0 && (!Number.isFinite(bevelSpreadAngle) || bevelSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || bevelSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) {
+    return `Bevel spread angle must be between ${MIN_BEVEL_SPREAD_ANGLE}° and ${MAX_BEVEL_SPREAD_ANGLE}°.`;
   }
   for (const border of bordersEnabled ? borders : []) {
     if (!Number.isFinite(border.weight) || border.weight <= 0) return 'Every border weight must be greater than 0.';
@@ -176,15 +173,13 @@ export function chamferSvg(width: number, height: number, bevelSize: number): st
 }
 
 /** A filled, even-odd ring between two parallel chamfer contours. */
-export function chamferBandSvg(width: number, height: number, bevelSize: number, innerOffset: number, outerOffset: number, bevelProgressAngle = DEFAULT_BEVEL_PROGRESS_ANGLE): string {
+export function chamferBandSvg(width: number, height: number, bevelSize: number, innerOffset: number, outerOffset: number): string {
   if (outerOffset < innerOffset) throw new Error('Outer border offset must be greater than its inner offset.');
   const contour = (offset: number, x = 0, y = 0) => {
     const contourWidth = width + offset * 2;
     const contourHeight = height + offset * 2;
     if (contourWidth <= 0 || contourHeight <= 0) throw new Error('A border is too wide for this layer.');
-    // The visual bevel grows with every outward border and shrinks toward the
-    // interior, so the diagonal hierarchy remains consistent across rings.
-    const contourBevel = clamp(bevelAtOffset(bevelSize, offset, bevelProgressAngle), 0, Math.min(contourWidth, contourHeight) / 2);
+    const contourBevel = clamp(bevelSize + offset, 0, Math.min(contourWidth, contourHeight) / 2);
     return chamferPathAt(contourWidth, contourHeight, contourBevel, x, y);
   };
   const innerShift = outerOffset - innerOffset;

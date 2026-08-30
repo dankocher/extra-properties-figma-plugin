@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  DEFAULT_BEVEL_PROGRESS_ANGLE,
-  MAX_BEVEL_PROGRESS_ANGLE,
-  MIN_BEVEL_PROGRESS_ANGLE,
+  DEFAULT_BEVEL_SPREAD_ANGLE,
+  MAX_BEVEL_SPREAD_ANGLE,
+  MIN_BEVEL_SPREAD_ANGLE,
   makeId,
   normalizeHex,
   type BorderDefinition,
@@ -36,7 +36,7 @@ function post(message: unknown): void {
 function App() {
   const [selection, setSelection] = useState<UiSelection>(defaultSelection);
   const [bevelSize, setBevelSize] = useState(8);
-  const [bevelProgressAngle, setBevelProgressAngle] = useState(DEFAULT_BEVEL_PROGRESS_ANGLE);
+  const [bevelSpreadAngle, setBevelSpreadAngle] = useState(DEFAULT_BEVEL_SPREAD_ANGLE);
   const [bevelEnabled, setBevelEnabled] = useState(true);
   const [bordersEnabled, setBordersEnabled] = useState(true);
   const [borders, setBorders] = useState<BorderDefinition[]>([]);
@@ -54,7 +54,7 @@ function App() {
           setBevelEnabled(message.payload.profile.bevelEnabled);
           setBordersEnabled(message.payload.profile.bordersEnabled);
           setBevelSize(message.payload.profile.bevelSize);
-          setBevelProgressAngle(message.payload.profile.bevelProgressAngle);
+          setBevelSpreadAngle(message.payload.profile.bevelSpreadAngle);
           setBorders(message.payload.profile.borders);
         } else if (!message.payload.compatible) {
           setBorders([]);
@@ -71,9 +71,9 @@ function App() {
   const valid = useMemo(() => {
     if (!selection.compatible || (!bevelEnabled && !bordersEnabled)) return false;
     if (bevelEnabled && (!Number.isFinite(bevelSize) || bevelSize < 0)) return false;
-    if (bevelEnabled && bordersEnabled && borders.length > 0 && (!Number.isFinite(bevelProgressAngle) || bevelProgressAngle < MIN_BEVEL_PROGRESS_ANGLE || bevelProgressAngle > MAX_BEVEL_PROGRESS_ANGLE)) return false;
+    if (bevelEnabled && bordersEnabled && bevelSize > 0 && borders.length > 0 && (!Number.isFinite(bevelSpreadAngle) || bevelSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || bevelSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) return false;
     return !bordersEnabled || borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
-  }, [bevelEnabled, bevelProgressAngle, bordersEnabled, bevelSize, borders, selection.compatible]);
+  }, [bevelEnabled, bevelSpreadAngle, bordersEnabled, bevelSize, borders, selection.compatible]);
 
   function updateBorder(id: string, patch: Partial<BorderDefinition>): void {
     setBorders((current) => current.map((border) => border.id === id ? { ...border, ...patch } : border));
@@ -137,36 +137,36 @@ function App() {
         <p className="hint">Works independently from Borders. Closed linear vectors bevel both outer and inner corners.</p>
         <div className="progress-angle">
           <div className="progress-angle__heading">
-            <span>Border progression angle</span>
-            <strong>{Number.isFinite(bevelProgressAngle) ? bevelProgressAngle : '—'}°</strong>
+            <span>Bevel spread angle</span>
+            <strong>{Number.isFinite(bevelSpreadAngle) ? bevelSpreadAngle : '—'}°</strong>
           </div>
           <div className="bevel-controls">
             <input
-              aria-label="Bevel progression angle slider"
+              aria-label="Bevel spread angle slider"
               className="bevel-slider"
               type="range"
-              min={MIN_BEVEL_PROGRESS_ANGLE}
-              max={MAX_BEVEL_PROGRESS_ANGLE}
+              min={MIN_BEVEL_SPREAD_ANGLE}
+              max={MAX_BEVEL_SPREAD_ANGLE}
               step="1"
-              value={Math.min(MAX_BEVEL_PROGRESS_ANGLE, Math.max(MIN_BEVEL_PROGRESS_ANGLE, bevelProgressAngle || DEFAULT_BEVEL_PROGRESS_ANGLE))}
-              disabled={!selection.compatible || !bevelEnabled || !bordersEnabled || borders.length === 0}
-              onChange={(event) => setBevelProgressAngle(Number(event.target.value))}
+              value={Math.min(MAX_BEVEL_SPREAD_ANGLE, Math.max(MIN_BEVEL_SPREAD_ANGLE, bevelSpreadAngle || DEFAULT_BEVEL_SPREAD_ANGLE))}
+              disabled={!selection.compatible || !bevelEnabled || bevelSize <= 0 || !bordersEnabled || borders.length === 0}
+              onChange={(event) => setBevelSpreadAngle(Number(event.target.value))}
             />
             <label className="compact-field">
               <input
-                aria-label="Bevel progression angle in degrees"
+                aria-label="Bevel spread angle in degrees"
                 type="number"
-                min={MIN_BEVEL_PROGRESS_ANGLE}
-                max={MAX_BEVEL_PROGRESS_ANGLE}
+                min={MIN_BEVEL_SPREAD_ANGLE}
+                max={MAX_BEVEL_SPREAD_ANGLE}
                 step="1"
-                value={Number.isFinite(bevelProgressAngle) ? bevelProgressAngle : ''}
-                onChange={(event) => setBevelProgressAngle(Number(event.target.value))}
-                disabled={!selection.compatible || !bevelEnabled || !bordersEnabled || borders.length === 0}
+                value={Number.isFinite(bevelSpreadAngle) ? bevelSpreadAngle : ''}
+                onChange={(event) => setBevelSpreadAngle(Number(event.target.value))}
+                disabled={!selection.compatible || !bevelEnabled || bevelSize <= 0 || !bordersEnabled || borders.length === 0}
               />
               <span>°</span>
             </label>
           </div>
-          <p className="hint">Measured from the straight edge. It controls how each border opens from the base bevel.</p>
+          <p className="hint">The angle between the two guides that connect matching bevel corners. 90° keeps them perpendicular.</p>
         </div>
       </section>
 
@@ -180,7 +180,7 @@ function App() {
         </div>
         <div className="preset-save">
           <input aria-label="Preset name" placeholder="Preset name" value={presetName} onChange={(event) => setPresetName(event.target.value)} />
-          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, bevelProgressAngle, borders } }); setPresetName(''); }}>Save</button>
+          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle, borders } }); setPresetName(''); }}>Save</button>
         </div>
         {presets.length === 0 ? <p className="preset-empty">Save the current Bevel and Borders settings to reuse them in this file.</p> : (
           <div className="preset-list">
@@ -249,7 +249,7 @@ function App() {
 
       <footer>
         {selection.managed && <button className="danger" onClick={() => post({ type: 'restore' })}>Restore original</button>}
-        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, bevelProgressAngle, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
+        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
       </footer>
     </main>
   );

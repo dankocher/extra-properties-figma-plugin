@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_BEVEL_PROGRESS_ANGLE,
-  MAX_BEVEL_PROGRESS_ANGLE,
-  MIN_BEVEL_PROGRESS_ANGLE,
-  bevelAtOffset,
+  DEFAULT_BEVEL_SPREAD_ANGLE,
+  MAX_BEVEL_SPREAD_ANGLE,
+  MIN_BEVEL_SPREAD_ANGLE,
   chamferBandSvg,
   chamferPath,
   computeBorderPlacements,
-  normalizeBevelProgressAngle,
+  normalizeBevelSpreadAngle,
   normalizeHex,
   validateProfile,
   type BorderDefinition,
@@ -35,10 +34,10 @@ describe('normalización y validación', () => {
     expect(validateProfile(true, true, 8, 45, [invalidOpacity])).toMatch(/opacity/);
   });
 
-  it('normaliza, limita y valida el ángulo de progresión', () => {
-    expect(normalizeBevelProgressAngle(undefined)).toBe(DEFAULT_BEVEL_PROGRESS_ANGLE);
-    expect(normalizeBevelProgressAngle(1)).toBe(MIN_BEVEL_PROGRESS_ANGLE);
-    expect(normalizeBevelProgressAngle(99)).toBe(MAX_BEVEL_PROGRESS_ANGLE);
+  it('normaliza, limita y valida el ángulo de apertura', () => {
+    expect(normalizeBevelSpreadAngle(undefined)).toBe(DEFAULT_BEVEL_SPREAD_ANGLE);
+    expect(normalizeBevelSpreadAngle(1)).toBe(MIN_BEVEL_SPREAD_ANGLE);
+    expect(normalizeBevelSpreadAngle(199)).toBe(MAX_BEVEL_SPREAD_ANGLE);
     expect(validateProfile(true, true, 8, 4, [border('a', 'INSIDE', 1)])).toMatch(/angle/);
   });
 });
@@ -66,14 +65,4 @@ describe('geometría de bordes', () => {
     expect(svg).toContain('M 16 0');
   });
 
-  it('uses the angle to progress bevels across signed offsets', () => {
-    expect(bevelAtOffset(12, 4, 45)).toBeCloseTo(16, 10);
-    expect(bevelAtOffset(12, 4, 20)).toBeGreaterThan(bevelAtOffset(12, 4, 45));
-    expect(bevelAtOffset(12, -4, 20)).toBeLessThan(12);
-  });
-
-  it('limits an aggressive progression to the available contour size', () => {
-    const svg = chamferBandSvg(20, 20, 8, -7, -4, 5);
-    expect(svg).toContain('fill-rule="evenodd"');
-  });
 });

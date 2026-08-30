@@ -1,11 +1,10 @@
 import {
   AUXILIARY_DATA_KEY,
   PLUGIN_DATA_KEY,
+  PRESET_GEOMETRY_VERSION,
   STYLE_VERSION,
   chamferBandSvg,
-  chamferSvg,
-  bevelAtOffset,
-  DEFAULT_BEVEL_PROGRESS_ANGLE,
+  DEFAULT_BEVEL_SPREAD_ANGLE,
   hexToRgb,
   type BorderDefinition,
   type EditableProfile,
@@ -14,12 +13,12 @@ import {
   type PluginToUiMessage,
   type UiSelection,
   type UiToPluginMessage,
-  normalizeBevelProgressAngle,
+  normalizeBevelSpreadAngle,
   validateProfile,
 } from './shared';
+import { buildBevelGeometry, pathData, translatePaths, type BevelGeometry, type Point } from './geometry';
 
 type MutableNode = Record<string, any>;
-type Point = { x: number; y: number };
 type BorderBand = { border: BorderDefinition; inner: number; outer: number };
 const PRESETS_DATA_KEY = 'extra-properties-presets';
 
@@ -42,9 +41,13 @@ async function asSceneNode(id: string): Promise<SceneNode | null> {
 function parseStyle(node: BaseNode | null): ManagedStyle | null {
   if (!node) return null;
   try {
-    const style = JSON.parse(node.getPluginData(PLUGIN_DATA_KEY)) as ManagedStyle;
-    if (!style.sourceId || (style.version !== STYLE_VERSION && style.version !== 2)) return null;
-    return { ...style, version: STYLE_VERSION, bevelProgressAngle: normalizeBevelProgressAngle(style.bevelProgressAngle) };
+    const style = JSON.parse(node.getPluginData(PLUGIN_DATA_KEY)) as Partial<ManagedStyle> & { bevelProgressAngle?: unknown };
+    if (!style.sourceId || ![2, 3, STYLE_VERSION].includes(style.version ?? 0)) return null;
+    return {
+      ...style,
+      version: STYLE_VERSION,
+      bevelSpreadAngle: style.version === STYLE_VERSION ? normalizeBevelSpreadAngle(style.bevelSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
+    } as ManagedStyle;
   } catch { return null; }
 }
 async function styleFromAuxiliary(node: BaseNode): Promise<ManagedStyle | null> {
@@ -85,7 +88,7 @@ async function selectionPayload(): Promise<UiSelection> {
       bevelEnabled: style.bevelEnabled,
       bordersEnabled: style.bordersEnabled,
       bevelSize: style.bevelSize,
-      bevelProgressAngle: style.bevelProgressAngle,
+      bevelSpreadAngle: style.bevelSpreadAngle,
       borders: style.borders,
     } : undefined,
   };
@@ -94,11 +97,12 @@ async function notifySelection(): Promise<void> { post({ type: 'selection', payl
 
 function readPresets(): Preset[] {
   try {
-    const presets = JSON.parse(figma.root.getPluginData(PRESETS_DATA_KEY)) as Preset[];
+    const presets = JSON.parse(figma.root.getPluginData(PRESETS_DATA_KEY)) as Array<Partial<Preset>>;
     return Array.isArray(presets) ? presets.filter((preset) => preset?.id && preset?.name).map((preset) => ({
       ...preset,
-      bevelProgressAngle: normalizeBevelProgressAngle(preset.bevelProgressAngle),
-    })) : [];
+      geometryVersion: PRESET_GEOMETRY_VERSION,
+      bevelSpreadAngle: preset.geometryVersion === PRESET_GEOMETRY_VERSION ? normalizeBevelSpreadAngle(preset.bevelSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
+    } as Preset)) : [];
   } catch { return []; }
 }
 function postPresets(): void { post({ type: 'presets', presets: readPresets() }); }
@@ -193,33 +197,6 @@ function parseLinearPath(data: string): Point[] | null {
   if (unique.length > 1 && Math.hypot(unique[0].x - unique[unique.length - 1].x, unique[0].y - unique[unique.length - 1].y) <= 0.0001) unique.pop();
   return closed && unique.length >= 3 ? unique : null;
 }
-function bevelPolygon(points: Point[], amount: number): Point[] | null {
-  const result: Point[] = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const previous = points[(i - 1 + points.length) % points.length];
-    const current = points[i];
-    const next = points[(i + 1) % points.length];
-    const inLength = Math.hypot(current.x - previous.x, current.y - previous.y);
-    const outLength = Math.hypot(next.x - current.x, next.y - current.y);
-    if (inLength <= 0.0001 || outLength <= 0.0001) return null;
-    const cut = Math.min(amount, inLength * 0.45, outLength * 0.45);
-    result.push({ x: current.x + (previous.x - current.x) * cut / inLength, y: current.y + (previous.y - current.y) * cut / inLength });
-    result.push({ x: current.x + (next.x - current.x) * cut / outLength, y: current.y + (next.y - current.y) * cut / outLength });
-  }
-  return result.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y)) ? result : null;
-}
-function vectorBevelPaths(source: SceneNode, amount: number): VectorPath[] | null {
-  const paths = vectorPaths(source);
-  if (!paths?.length) return null;
-  const polygons = paths.map((path) => parseLinearPath(path.data));
-  if (polygons.some((polygon) => !polygon)) return null;
-  const beveledPolygons = (polygons as Point[][]).map((polygon) => bevelPolygon(polygon, amount));
-  if (beveledPolygons.some((polygon) => !polygon)) return null;
-  const d = (beveledPolygons as Point[][]).map((beveled) => {
-    return `M ${beveled.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`;
-  }).join(' ');
-  return [{ windingRule: 'EVENODD', data: d }];
-}
 function isRectangleLike(node: SceneNode): boolean { return node.type === 'RECTANGLE' || node.type === 'FRAME'; }
 function createVectorFromPaths(paths: VectorPath[], name: string): VectorNode {
   const vector = figma.createVector();
@@ -227,15 +204,28 @@ function createVectorFromPaths(paths: VectorPath[], name: string): VectorNode {
   vector.name = name;
   return vector;
 }
-function createReplacement(source: SceneNode, bevel: number): VectorNode {
-  const vector = source.type === 'RECTANGLE'
-    ? createVectorFromSvg(chamferSvg(source.width, source.height, bevel), `Bevel · ${source.name}`)
-    : (() => {
-      const paths = vectorBevelPaths(source, bevel);
-      if (!paths) throw new Error('Bevel geometry requires a rectangle, frame, or a closed vector made of straight segments. You can still apply Borders to circles and curved paths.');
-      return createVectorFromPaths(paths, `Bevel · ${source.name}`);
-    })();
-  copyPosition(vector, source);
+function sourceContours(source: SceneNode): Point[][] {
+  if (isRectangleLike(source)) return [[{ x: 0, y: 0 }, { x: source.width, y: 0 }, { x: source.width, y: source.height }, { x: 0, y: source.height }]];
+  const paths = vectorPaths(source);
+  const contours = paths?.map((path) => parseLinearPath(path.data));
+  if (!contours?.length || contours.some((contour) => !contour)) {
+    throw new Error('Bevel requires a closed vector made only of straight segments. You can still apply Borders alone to curves and circles.');
+  }
+  return contours as Point[][];
+}
+function bevelGeometryFor(source: SceneNode, bevelSize: number, bevelSpreadAngle: number): BevelGeometry {
+  return buildBevelGeometry(sourceContours(source), bevelSize, bevelSpreadAngle);
+}
+function createGeometryVector(paths: Point[][], name: string, origin: Point, geometry: BevelGeometry): VectorNode {
+  const bounds = geometry.bounds(paths);
+  const vector = createVectorFromPaths([{ windingRule: 'EVENODD', data: pathData(translatePaths(paths, -bounds.minX, -bounds.minY)) }], name);
+  mutable(vector).x = origin.x + bounds.minX;
+  mutable(vector).y = origin.y + bounds.minY;
+  return vector;
+}
+function createReplacement(source: SceneNode, geometry: BevelGeometry): VectorNode {
+  const vector = createGeometryVector(geometry.contoursAt(0), `Bevel · ${source.name}`, { x: mutable(source).x, y: mutable(source).y }, geometry);
+  mutable(vector).rotation = mutable(source).rotation;
   return vector;
 }
 
@@ -255,12 +245,12 @@ function buildBands(borders: BorderDefinition[]): BorderBand[] {
     return { border, inner, outer: lanes.CENTER };
   });
 }
-async function createRectBands(source: SceneNode, bevel: number, bevelProgressAngle: number, borders: BorderDefinition[], reference: SceneNode): Promise<VectorNode[]> {
+async function createRectBands(source: SceneNode, bevel: number, borders: BorderDefinition[], reference: SceneNode): Promise<VectorNode[]> {
   const parent = source.parent;
   if (!canContainChildren(parent)) throw new Error('Borders cannot be added to this layer.');
   const created: VectorNode[] = []; let previous = reference;
   for (const band of buildBands(borders)) {
-    const vector = createVectorFromSvg(chamferBandSvg(source.width, source.height, bevel, band.inner, band.outer, bevelProgressAngle), `${band.border.align.toLowerCase()} border · ${band.border.weight}px`);
+    const vector = createVectorFromSvg(chamferBandSvg(source.width, source.height, bevel, band.inner, band.outer), `${band.border.align.toLowerCase()} border · ${band.border.weight}px`);
     copyPosition(vector, source, mutable(source).x - band.outer, mutable(source).y - band.outer);
     const rgb = hexToRgb(band.border.color.hex);
     await vector.setFillsAsync([{ type: 'SOLID', color: { r: rgb.r / 255, g: rgb.g / 255, b: rgb.b / 255 }, opacity: band.border.color.opacity / 100 }]);
@@ -270,7 +260,23 @@ async function createRectBands(source: SceneNode, bevel: number, bevelProgressAn
   }
   return created;
 }
-async function createGenericBorders(source: SceneNode, borders: BorderDefinition[], reference: SceneNode, bevelSource?: SceneNode, bevelSize?: number, bevelProgressAngle?: number): Promise<SceneNode[]> {
+async function createFilledBands(source: SceneNode, geometry: BevelGeometry, borders: BorderDefinition[], reference: SceneNode): Promise<VectorNode[]> {
+  const parent = source.parent;
+  if (!canContainChildren(parent)) throw new Error('Borders cannot be added to this layer.');
+  const created: VectorNode[] = []; let previous = reference;
+  for (const band of buildBands(borders)) {
+    const paths = [...geometry.contoursAt(band.outer), ...geometry.contoursAt(band.inner)];
+    const vector = createGeometryVector(paths, `${band.border.align.toLowerCase()} border · ${band.border.weight}px`, { x: mutable(source).x, y: mutable(source).y }, geometry);
+    mutable(vector).rotation = mutable(source).rotation;
+    const rgb = hexToRgb(band.border.color.hex);
+    await vector.setFillsAsync([{ type: 'SOLID', color: { r: rgb.r / 255, g: rgb.g / 255, b: rgb.b / 255 }, opacity: band.border.color.opacity / 100 }]);
+    await vector.setStrokesAsync([]); vector.effects = [];
+    insertAfter(parent, previous, vector); setAbsoluteIfNeeded(vector, parent);
+    created.push(vector); previous = vector;
+  }
+  return created;
+}
+async function createNativeBorders(source: SceneNode, borders: BorderDefinition[], reference: SceneNode): Promise<SceneNode[]> {
   const parent = source.parent;
   if (!canContainChildren(parent) || typeof mutable(source).clone !== 'function') throw new Error('Borders cannot be added to this layer.');
   const created: SceneNode[] = []; let previous = reference;
@@ -279,12 +285,7 @@ async function createGenericBorders(source: SceneNode, borders: BorderDefinition
     let total = 0;
     const levels = lane.map((border) => ({ border, total: total += border.weight })).reverse();
     for (const { border, total: weight } of levels) {
-      const bevelAmount = bevelSize === undefined ? undefined
-        : bevelAtOffset(bevelSize, align === 'OUTSIDE' ? weight : align === 'INSIDE' ? -weight : weight / 2, bevelProgressAngle ?? DEFAULT_BEVEL_PROGRESS_ANGLE);
-      const adjustedPaths = bevelAmount === undefined || !bevelSource ? null : vectorBevelPaths(bevelSource, bevelAmount);
-      const clone = adjustedPaths
-        ? createVectorFromPaths(adjustedPaths, `${align.toLowerCase()} border · ${border.weight}px`)
-        : mutable(source).clone() as SceneNode;
+      const clone = mutable(source).clone() as SceneNode;
       clone.name = `${align.toLowerCase()} border · ${border.weight}px`;
       copyPosition(clone, source);
       await mutable(clone).setFillsAsync([]);
@@ -314,43 +315,52 @@ async function cleanup(style: ManagedStyle): Promise<SceneNode | null> {
   if (style.kind === 'replacement') source.visible = true;
   clearData(source); return source;
 }
-async function applyToFrame(source: SceneNode, bevel: number): Promise<{ anchor: SceneNode; backgroundId: string; maskId: string }> {
+async function applyToFrame(source: SceneNode, geometry: BevelGeometry): Promise<{ anchor: SceneNode; backgroundId: string; maskId: string }> {
   const frame = source as FrameNode;
-  const background = createVectorFromSvg(chamferSvg(frame.width, frame.height, bevel), 'Bevel background');
+  const background = createGeometryVector(geometry.contoursAt(0), 'Bevel background', { x: 0, y: 0 }, geometry);
   await copySurface(frame, background); background.x = 0; background.y = 0;
-  const mask = createVectorFromSvg(chamferSvg(frame.width, frame.height, bevel), 'Bevel mask');
+  const mask = createGeometryVector(geometry.contoursAt(0), 'Bevel mask', { x: 0, y: 0 }, geometry);
   mask.x = 0; mask.y = 0; await mask.setFillsAsync([{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, opacity: 1 }]); await mask.setStrokesAsync([]); mask.isMask = true;
   frame.insertChild(0, background); frame.insertChild(1, mask); setAbsoluteIfNeeded(background, frame); setAbsoluteIfNeeded(mask, frame);
   await frame.setFillsAsync([]); await frame.setStrokesAsync([]); frame.effects = [];
   return { anchor: frame, backgroundId: background.id, maskId: mask.id };
 }
 
-async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelProgressAngle: number, borders: BorderDefinition[]): Promise<void> {
-  const error = validateProfile(bevelEnabled, bordersEnabled, bevelSize, bevelProgressAngle, borders); if (error) throw new Error(error);
-  const normalizedAngle = normalizeBevelProgressAngle(bevelProgressAngle);
+async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelSpreadAngle: number, borders: BorderDefinition[]): Promise<void> {
+  const error = validateProfile(bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle, borders); if (error) throw new Error(error);
+  const normalizedAngle = normalizeBevelSpreadAngle(bevelSpreadAngle);
   const resolved = await resolveTarget(); if (!resolved.target) throw new Error(resolved.reason ?? 'Select a compatible layer.');
   let source = resolved.target.source;
+  const geometry = bevelEnabled ? bevelGeometryFor(source, bevelSize, normalizedAngle) : null;
+  if (geometry && bordersEnabled) {
+    for (const band of buildBands(borders)) {
+      geometry.contoursAt(band.inner);
+      geometry.contoursAt(band.outer);
+    }
+  }
   if (resolved.target.style) { const restored = await cleanup(resolved.target.style); if (!restored) throw new Error('The layer could not be restored before updating.'); source = restored; }
 
   let kind: ManagedStyle['kind'] = 'borders'; let anchor: SceneNode = source; let baseId: string | undefined; let backgroundId: string | undefined; let maskId: string | undefined;
   if (bevelEnabled) {
     if (source.type === 'FRAME') {
-      const frameResult = await applyToFrame(source, bevelSize); kind = 'frame'; anchor = frameResult.anchor; backgroundId = frameResult.backgroundId; maskId = frameResult.maskId;
+      const frameResult = await applyToFrame(source, geometry!); kind = 'frame'; anchor = frameResult.anchor; backgroundId = frameResult.backgroundId; maskId = frameResult.maskId;
     } else {
-      const base = createReplacement(source, bevelSize); await copyVisual(source, base);
+      const base = createReplacement(source, geometry!); await copyVisual(source, base);
       const parent = source.parent; if (!canContainChildren(parent)) throw new Error('The layer must belong to an editable container.');
       insertAfter(parent, source, base); setAbsoluteIfNeeded(base, parent); source.visible = false;
       kind = 'replacement'; anchor = base; baseId = base.id;
     }
   }
 
-  const borderNodes = !bordersEnabled ? [] : isRectangleLike(source)
-    ? await createRectBands(source, bevelEnabled ? bevelSize : 0, normalizedAngle, borders, anchor)
-    : await createGenericBorders(anchor, borders, anchor, bevelEnabled ? source : undefined, bevelEnabled ? bevelSize : undefined, normalizedAngle);
+  const borderNodes = !bordersEnabled ? [] : bevelEnabled
+    ? await createFilledBands(source, geometry!, borders, anchor)
+    : isRectangleLike(source)
+      ? await createRectBands(source, 0, borders, anchor)
+      : await createNativeBorders(source, borders, anchor);
   const parent = source.parent;
   const nodesToGroup = kind === 'replacement' ? [anchor, ...borderNodes] : borderNodes;
   const container = canContainChildren(parent) ? groupGeneratedNodes(parent, nodesToGroup, `Extra Properties · ${source.name}`) : null;
-  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, bevelProgressAngle: normalizedAngle, borders, baseId, backgroundId, maskId, containerId: container?.id, borderIds: borderNodes.map((node) => node.id) };
+  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle: normalizedAngle, borders, baseId, backgroundId, maskId, containerId: container?.id, borderIds: borderNodes.map((node) => node.id) };
   setStyle(style, [source, anchor, ...(container ? [container] : [])]);
   [anchor, ...borderNodes, ...(container ? [container] : [])].forEach((node) => setAuxiliary(node, source.id, 'visual'));
   figma.currentPage.selection = [kind === 'replacement' && container ? container : anchor];
@@ -364,11 +374,11 @@ async function restoreProfile(): Promise<void> {
 function savePreset(name: string, profile: EditableProfile): void {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error('Enter a name for the preset.');
-  const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.bevelProgressAngle, profile.borders);
+  const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.bevelSpreadAngle, profile.borders);
   if (error) throw new Error(error);
   const presets = readPresets();
   const existingIndex = presets.findIndex((preset) => preset.name.toLocaleLowerCase() === trimmedName.toLocaleLowerCase());
-  const preset: Preset = { id: existingIndex >= 0 ? presets[existingIndex].id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, ...cloneValue(profile) };
+  const preset: Preset = { id: existingIndex >= 0 ? presets[existingIndex].id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, geometryVersion: PRESET_GEOMETRY_VERSION, ...cloneValue(profile) };
   if (existingIndex >= 0) presets[existingIndex] = preset; else presets.push(preset);
   writePresets(presets); postPresets();
   post({ type: 'notice', tone: 'success', message: existingIndex >= 0 ? 'Preset updated.' : 'Preset saved.' });
@@ -376,7 +386,7 @@ function savePreset(name: string, profile: EditableProfile): void {
 async function applyPreset(id: string): Promise<void> {
   const preset = readPresets().find((item) => item.id === id);
   if (!preset) throw new Error('That preset no longer exists.');
-  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.bevelProgressAngle, cloneValue(preset.borders));
+  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.bevelSpreadAngle, cloneValue(preset.borders));
   post({ type: 'notice', tone: 'success', message: `Preset “${preset.name}” applied.` });
 }
 function deletePreset(id: string): void {
@@ -390,7 +400,7 @@ figma.on('selectionchange', () => { void notifySelection(); });
 figma.ui.onmessage = async (message: UiToPluginMessage) => {
   try {
     if (message.type === 'ready') { await notifySelection(); postPresets(); }
-    if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.bevelProgressAngle, message.borders);
+    if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.bevelSpreadAngle, message.borders);
     if (message.type === 'savePreset') savePreset(message.name, message.profile);
     if (message.type === 'applyPreset') await applyPreset(message.id);
     if (message.type === 'deletePreset') deletePreset(message.id);
