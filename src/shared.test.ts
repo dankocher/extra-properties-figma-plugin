@@ -28,18 +28,19 @@ describe('normalización y validación', () => {
   });
 
   it('rechaza pesos y opacidades inválidos', () => {
-    expect(validateProfile(true, true, 8, 90, 90, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
+    expect(validateProfile(true, true, 8, 8, 90, 90, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
     const invalidOpacity = border('a', 'INSIDE', 1);
     invalidOpacity.color.opacity = 101;
-    expect(validateProfile(true, true, 8, 90, 90, [invalidOpacity])).toMatch(/opacity/);
+    expect(validateProfile(true, true, 8, 8, 90, 90, [invalidOpacity])).toMatch(/opacity/);
   });
 
   it('normaliza, limita y valida el ángulo de apertura', () => {
     expect(normalizeBevelSpreadAngle(undefined)).toBe(DEFAULT_BEVEL_SPREAD_ANGLE);
     expect(normalizeBevelSpreadAngle(1)).toBe(MIN_BEVEL_SPREAD_ANGLE);
     expect(normalizeBevelSpreadAngle(199)).toBe(MAX_BEVEL_SPREAD_ANGLE);
-    expect(validateProfile(true, true, 8, 4, 90, [border('a', 'INSIDE', 1)])).toMatch(/angle/);
-    expect(validateProfile(true, true, 8, 90, 176, [border('a', 'INSIDE', 1)])).toMatch(/Inner/);
+    expect(validateProfile(true, true, 8, 8, 4, 90, [border('a', 'INSIDE', 1)])).toMatch(/angle/);
+    expect(validateProfile(true, true, 8, 8, 90, 176, [border('a', 'INSIDE', 1)])).toMatch(/Inner/);
+    expect(validateProfile(true, true, 8, -1, 90, 90, [border('a', 'INSIDE', 1)])).toMatch(/Inner corner bevel/);
   });
 });
 

@@ -43,10 +43,11 @@ function parseStyle(node: BaseNode | null): ManagedStyle | null {
   if (!node) return null;
   try {
     const style = JSON.parse(node.getPluginData(PLUGIN_DATA_KEY)) as Partial<ManagedStyle> & { bevelProgressAngle?: unknown };
-    if (!style.sourceId || ![2, 3, 4, STYLE_VERSION].includes(style.version ?? 0)) return null;
+    if (!style.sourceId || ![2, 3, 4, 5, STYLE_VERSION].includes(style.version ?? 0)) return null;
     return {
       ...style,
       version: STYLE_VERSION,
+      innerCornerBevelSize: style.version === STYLE_VERSION && typeof style.innerCornerBevelSize === 'number' ? style.innerCornerBevelSize : style.bevelSize,
       bevelSpreadAngle: style.version === STYLE_VERSION ? normalizeBevelSpreadAngle(style.bevelSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
       innerCornerSpreadAngle: style.version === STYLE_VERSION ? normalizeBevelSpreadAngle(style.innerCornerSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
       innerCornerGuidesOutward: style.version === STYLE_VERSION ? style.innerCornerGuidesOutward !== false : DEFAULT_INNER_CORNER_GUIDES_OUTWARD,
@@ -91,6 +92,7 @@ async function selectionPayload(): Promise<UiSelection> {
       bevelEnabled: style.bevelEnabled,
       bordersEnabled: style.bordersEnabled,
       bevelSize: style.bevelSize,
+      innerCornerBevelSize: style.innerCornerBevelSize,
       bevelSpreadAngle: style.bevelSpreadAngle,
       innerCornerSpreadAngle: style.innerCornerSpreadAngle,
       innerCornerGuidesOutward: style.innerCornerGuidesOutward,
@@ -106,6 +108,7 @@ function readPresets(): Preset[] {
     return Array.isArray(presets) ? presets.filter((preset) => preset?.id && preset?.name).map((preset) => ({
       ...preset,
       geometryVersion: PRESET_GEOMETRY_VERSION,
+      innerCornerBevelSize: preset.geometryVersion === PRESET_GEOMETRY_VERSION && typeof preset.innerCornerBevelSize === 'number' ? preset.innerCornerBevelSize : preset.bevelSize,
       bevelSpreadAngle: preset.geometryVersion === PRESET_GEOMETRY_VERSION ? normalizeBevelSpreadAngle(preset.bevelSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
       innerCornerSpreadAngle: preset.geometryVersion === PRESET_GEOMETRY_VERSION ? normalizeBevelSpreadAngle(preset.innerCornerSpreadAngle) : DEFAULT_BEVEL_SPREAD_ANGLE,
       innerCornerGuidesOutward: preset.geometryVersion === PRESET_GEOMETRY_VERSION ? preset.innerCornerGuidesOutward !== false : DEFAULT_INNER_CORNER_GUIDES_OUTWARD,
@@ -220,8 +223,8 @@ function sourceContours(source: SceneNode): Point[][] {
   }
   return contours as Point[][];
 }
-function bevelGeometryFor(source: SceneNode, bevelSize: number, bevelSpreadAngle: number, innerCornerGuidesOutward: boolean, innerCornerSpreadAngle: number): BevelGeometry {
-  return buildBevelGeometry(sourceContours(source), bevelSize, bevelSpreadAngle, innerCornerGuidesOutward, innerCornerSpreadAngle);
+function bevelGeometryFor(source: SceneNode, bevelSize: number, innerCornerBevelSize: number, bevelSpreadAngle: number, innerCornerGuidesOutward: boolean, innerCornerSpreadAngle: number): BevelGeometry {
+  return buildBevelGeometry(sourceContours(source), bevelSize, bevelSpreadAngle, innerCornerGuidesOutward, innerCornerSpreadAngle, innerCornerBevelSize);
 }
 function createGeometryVector(paths: Point[][], name: string, origin: Point, geometry: BevelGeometry): VectorNode {
   const bounds = geometry.bounds(paths);
@@ -334,13 +337,13 @@ async function applyToFrame(source: SceneNode, geometry: BevelGeometry): Promise
   return { anchor: frame, backgroundId: background.id, maskId: mask.id };
 }
 
-async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, bevelSpreadAngle: number, innerCornerSpreadAngle: number, innerCornerGuidesOutward: boolean, borders: BorderDefinition[]): Promise<void> {
-  const error = validateProfile(bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle, innerCornerSpreadAngle, borders); if (error) throw new Error(error);
+async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, innerCornerBevelSize: number, bevelSpreadAngle: number, innerCornerSpreadAngle: number, innerCornerGuidesOutward: boolean, borders: BorderDefinition[]): Promise<void> {
+  const error = validateProfile(bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, bevelSpreadAngle, innerCornerSpreadAngle, borders); if (error) throw new Error(error);
   const normalizedAngle = normalizeBevelSpreadAngle(bevelSpreadAngle);
   const normalizedInnerAngle = normalizeBevelSpreadAngle(innerCornerSpreadAngle);
   const resolved = await resolveTarget(); if (!resolved.target) throw new Error(resolved.reason ?? 'Select a compatible layer.');
   let source = resolved.target.source;
-  const geometry = bevelEnabled ? bevelGeometryFor(source, bevelSize, normalizedAngle, innerCornerGuidesOutward, normalizedInnerAngle) : null;
+  const geometry = bevelEnabled ? bevelGeometryFor(source, bevelSize, innerCornerBevelSize, normalizedAngle, innerCornerGuidesOutward, normalizedInnerAngle) : null;
   if (geometry && bordersEnabled) {
     for (const band of buildBands(borders)) {
       geometry.contoursAt(band.inner);
@@ -369,7 +372,7 @@ async function applyProfile(bevelEnabled: boolean, bordersEnabled: boolean, beve
   const parent = source.parent;
   const nodesToGroup = kind === 'replacement' ? [anchor, ...borderNodes] : borderNodes;
   const container = canContainChildren(parent) ? groupGeneratedNodes(parent, nodesToGroup, `Extra Properties · ${source.name}`) : null;
-  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, bevelSpreadAngle: normalizedAngle, innerCornerSpreadAngle: normalizedInnerAngle, innerCornerGuidesOutward, borders, baseId, backgroundId, maskId, containerId: container?.id, borderIds: borderNodes.map((node) => node.id) };
+  const style: ManagedStyle = { version: STYLE_VERSION, kind, sourceId: source.id, bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, bevelSpreadAngle: normalizedAngle, innerCornerSpreadAngle: normalizedInnerAngle, innerCornerGuidesOutward, borders, baseId, backgroundId, maskId, containerId: container?.id, borderIds: borderNodes.map((node) => node.id) };
   setStyle(style, [source, anchor, ...(container ? [container] : [])]);
   [anchor, ...borderNodes, ...(container ? [container] : [])].forEach((node) => setAuxiliary(node, source.id, 'visual'));
   figma.currentPage.selection = [kind === 'replacement' && container ? container : anchor];
@@ -383,7 +386,7 @@ async function restoreProfile(): Promise<void> {
 function savePreset(name: string, profile: EditableProfile): void {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error('Enter a name for the preset.');
-  const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.bevelSpreadAngle, profile.innerCornerSpreadAngle, profile.borders);
+  const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.innerCornerBevelSize, profile.bevelSpreadAngle, profile.innerCornerSpreadAngle, profile.borders);
   if (error) throw new Error(error);
   const presets = readPresets();
   const existingIndex = presets.findIndex((preset) => preset.name.toLocaleLowerCase() === trimmedName.toLocaleLowerCase());
@@ -395,7 +398,7 @@ function savePreset(name: string, profile: EditableProfile): void {
 async function applyPreset(id: string): Promise<void> {
   const preset = readPresets().find((item) => item.id === id);
   if (!preset) throw new Error('That preset no longer exists.');
-  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.bevelSpreadAngle, preset.innerCornerSpreadAngle, preset.innerCornerGuidesOutward, cloneValue(preset.borders));
+  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.innerCornerBevelSize, preset.bevelSpreadAngle, preset.innerCornerSpreadAngle, preset.innerCornerGuidesOutward, cloneValue(preset.borders));
   post({ type: 'notice', tone: 'success', message: `Preset “${preset.name}” applied.` });
 }
 function deletePreset(id: string): void {
@@ -409,7 +412,7 @@ figma.on('selectionchange', () => { void notifySelection(); });
 figma.ui.onmessage = async (message: UiToPluginMessage) => {
   try {
     if (message.type === 'ready') { await notifySelection(); postPresets(); }
-    if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.bevelSpreadAngle, message.innerCornerSpreadAngle, message.innerCornerGuidesOutward, message.borders);
+    if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.innerCornerBevelSize, message.bevelSpreadAngle, message.innerCornerSpreadAngle, message.innerCornerGuidesOutward, message.borders);
     if (message.type === 'savePreset') savePreset(message.name, message.profile);
     if (message.type === 'applyPreset') await applyPreset(message.id);
     if (message.type === 'deletePreset') deletePreset(message.id);

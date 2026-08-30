@@ -61,6 +61,16 @@ describe('contornos de bevel por guías', () => {
     expect(hasPoint(inward, 53 + shift, 50)).toBe(true);
   });
 
+  it('aplica un tamaño de bevel independiente a la esquina cóncava', () => {
+    const shape: Point[][] = [[
+      { x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 45 },
+      { x: 45, y: 45 }, { x: 45, y: 120 }, { x: 0, y: 120 },
+    ]];
+    const contour = buildBevelGeometry(shape, 8, 90, true, 90, 4).contoursAt(0)[0];
+    expect(hasPoint(contour, 49, 45)).toBe(true);
+    expect(hasPoint(contour, 45, 49)).toBe(true);
+  });
+
   it('permite offsets válidos alrededor de esquinas cóncavas', () => {
     const shape: Point[][] = [[
       { x: 0, y: 40 }, { x: 55, y: 40 }, { x: 55, y: 0 }, { x: 125, y: 0 },
