@@ -1,6 +1,6 @@
 export const PLUGIN_DATA_KEY = 'extra-properties-managed-style';
 export const AUXILIARY_DATA_KEY = 'extra-properties-role';
-export const STYLE_VERSION = 1;
+export const STYLE_VERSION = 2;
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';
 
@@ -16,8 +16,10 @@ export interface BorderDefinition {
 
 export interface ManagedStyle {
   version: number;
-  kind: 'rectangle' | 'frame';
+  kind: 'replacement' | 'frame' | 'borders';
   sourceId: string;
+  bevelEnabled: boolean;
+  bordersEnabled: boolean;
   bevelSize: number;
   borders: BorderDefinition[];
   baseId?: string;
@@ -36,7 +38,7 @@ export interface UiSelection {
   label: string;
   compatible: boolean;
   reason?: string;
-  profile?: Pick<ManagedStyle, 'bevelSize' | 'borders'>;
+  profile?: Pick<ManagedStyle, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'borders'>;
   managed: boolean;
 }
 
@@ -46,7 +48,7 @@ export type PluginToUiMessage =
 
 export type UiToPluginMessage =
   | { type: 'ready' }
-  | { type: 'apply'; bevelSize: number; borders: BorderDefinition[] }
+  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; borders: BorderDefinition[] }
   | { type: 'restore' }
   | { type: 'close' };
 
@@ -73,9 +75,10 @@ export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
 }
 
-export function validateProfile(bevelSize: number, borders: BorderDefinition[]): string | null {
-  if (!Number.isFinite(bevelSize) || bevelSize < 0) return 'Bevel must be a number greater than or equal to 0.';
-  for (const border of borders) {
+export function validateProfile(bevelEnabled: boolean, bordersEnabled: boolean, bevelSize: number, borders: BorderDefinition[]): string | null {
+  if (!bevelEnabled && !bordersEnabled) return 'Enable Bevel, Borders, or both.';
+  if (bevelEnabled && (!Number.isFinite(bevelSize) || bevelSize < 0)) return 'Bevel must be a number greater than or equal to 0.';
+  for (const border of bordersEnabled ? borders : []) {
     if (!Number.isFinite(border.weight) || border.weight <= 0) return 'Every border weight must be greater than 0.';
     if (!normalizeHex(border.color.hex)) return 'Every border must use a valid hexadecimal color.';
     if (!Number.isFinite(border.color.opacity) || border.color.opacity < 0 || border.color.opacity > 100) {
@@ -116,19 +119,40 @@ export function computeBorderPlacements(borders: BorderDefinition[]): BorderPlac
 export function chamferPath(width: number, height: number, bevelSize: number): string {
   if (width <= 0 || height <= 0) throw new Error('Layer dimensions must be greater than zero.');
   const bevel = clamp(bevelSize, 0, Math.min(width, height) / 2);
+  return chamferPathAt(width, height, bevel, 0, 0);
+}
+
+function chamferPathAt(width: number, height: number, bevel: number, x: number, y: number): string {
   return [
-    `M ${bevel} 0`,
-    `H ${width - bevel}`,
-    `L ${width} ${bevel}`,
-    `V ${height - bevel}`,
-    `L ${width - bevel} ${height}`,
-    `H ${bevel}`,
-    `L 0 ${height - bevel}`,
-    `V ${bevel}`,
+    `M ${x + bevel} ${y}`,
+    `H ${x + width - bevel}`,
+    `L ${x + width} ${y + bevel}`,
+    `V ${y + height - bevel}`,
+    `L ${x + width - bevel} ${y + height}`,
+    `H ${x + bevel}`,
+    `L ${x} ${y + height - bevel}`,
+    `V ${y + bevel}`,
     'Z',
   ].join(' ');
 }
 
 export function chamferSvg(width: number, height: number, bevelSize: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><path d="${chamferPath(width, height, bevelSize)}"/></svg>`;
+}
+
+/** A filled, even-odd ring between two parallel chamfer contours. */
+export function chamferBandSvg(width: number, height: number, bevelSize: number, innerOffset: number, outerOffset: number): string {
+  if (outerOffset < innerOffset) throw new Error('Outer border offset must be greater than its inner offset.');
+  const diagonal = Math.SQRT2 - 1;
+  const contour = (offset: number, x = 0, y = 0) => {
+    const contourWidth = width + offset * 2;
+    const contourHeight = height + offset * 2;
+    if (contourWidth <= 0 || contourHeight <= 0) throw new Error('A border is too wide for this layer.');
+    const contourBevel = clamp(bevelSize - offset * diagonal, 0, Math.min(contourWidth, contourHeight) / 2);
+    return chamferPathAt(contourWidth, contourHeight, contourBevel, x, y);
+  };
+  const innerShift = outerOffset - innerOffset;
+  const outerWidth = width + outerOffset * 2;
+  const outerHeight = height + outerOffset * 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${outerWidth}" height="${outerHeight}" viewBox="0 0 ${outerWidth} ${outerHeight}"><path fill-rule="evenodd" d="${contour(outerOffset)} ${contour(innerOffset, innerShift, innerShift)}"/></svg>`;
 }

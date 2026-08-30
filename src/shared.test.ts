@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chamferPath, computeBorderPlacements, normalizeHex, validateProfile, type BorderDefinition } from './shared';
+import { chamferBandSvg, chamferPath, computeBorderPlacements, normalizeHex, validateProfile, type BorderDefinition } from './shared';
 
 const border = (id: string, align: BorderDefinition['align'], weight: number): BorderDefinition => ({
   id,
@@ -17,10 +17,10 @@ describe('normalización y validación', () => {
   });
 
   it('rechaza pesos y opacidades inválidos', () => {
-    expect(validateProfile(8, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
+    expect(validateProfile(true, true, 8, [border('a', 'INSIDE', 0)])).toMatch(/weight/);
     const invalidOpacity = border('a', 'INSIDE', 1);
     invalidOpacity.color.opacity = 101;
-    expect(validateProfile(8, [invalidOpacity])).toMatch(/opacity/);
+    expect(validateProfile(true, true, 8, [invalidOpacity])).toMatch(/opacity/);
   });
 });
 
@@ -38,5 +38,11 @@ describe('geometría de bordes', () => {
   it('construye un contorno chanfleado limitado por el tamaño', () => {
     expect(chamferPath(40, 20, 30)).toContain('M 10 0');
     expect(chamferPath(40, 20, 0)).toContain('M 0 0');
+  });
+
+  it('builds a filled ring with parallel inner and outer contours', () => {
+    const svg = chamferBandSvg(100, 60, 12, 0, 4);
+    expect(svg).toContain('fill-rule="evenodd"');
+    expect(svg).toContain('width="108"');
   });
 });

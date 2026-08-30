@@ -32,6 +32,8 @@ function post(message: unknown): void {
 function App() {
   const [selection, setSelection] = useState<UiSelection>(defaultSelection);
   const [bevelSize, setBevelSize] = useState(8);
+  const [bevelEnabled, setBevelEnabled] = useState(true);
+  const [bordersEnabled, setBordersEnabled] = useState(true);
   const [borders, setBorders] = useState<BorderDefinition[]>([]);
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
 
@@ -42,6 +44,8 @@ function App() {
       if (message.type === 'selection') {
         setSelection(message.payload);
         if (message.payload.profile) {
+          setBevelEnabled(message.payload.profile.bevelEnabled);
+          setBordersEnabled(message.payload.profile.bordersEnabled);
           setBevelSize(message.payload.profile.bevelSize);
           setBorders(message.payload.profile.borders);
         } else if (!message.payload.compatible) {
@@ -56,9 +60,10 @@ function App() {
   }, []);
 
   const valid = useMemo(() => {
-    if (!selection.compatible || !Number.isFinite(bevelSize) || bevelSize < 0) return false;
-    return borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
-  }, [bevelSize, borders, selection.compatible]);
+    if (!selection.compatible || (!bevelEnabled && !bordersEnabled)) return false;
+    if (bevelEnabled && (!Number.isFinite(bevelSize) || bevelSize < 0)) return false;
+    return !bordersEnabled || borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
+  }, [bevelEnabled, bordersEnabled, bevelSize, borders, selection.compatible]);
 
   function updateBorder(id: string, patch: Partial<BorderDefinition>): void {
     setBorders((current) => current.map((border) => border.id === id ? { ...border, ...patch } : border));
@@ -102,6 +107,10 @@ function App() {
             <p className="eyebrow">SHAPE</p>
             <h2>Bevel</h2>
           </div>
+          <label className="toggle"><input type="checkbox" checked={bevelEnabled} disabled={!selection.compatible} onChange={(event) => setBevelEnabled(event.target.checked)} /><span /></label>
+        </div>
+        <div className="bevel-controls">
+          <input aria-label="Bevel slider" className="bevel-slider" type="range" min="0" max="100" step="1" value={Math.min(100, Math.max(0, bevelSize || 0))} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => setBevelSize(Number(event.target.value))} />
           <label className="compact-field">
             <input
               aria-label="Bevel size in pixels"
@@ -110,12 +119,12 @@ function App() {
               step="1"
               value={Number.isFinite(bevelSize) ? bevelSize : ''}
               onChange={(event) => setBevelSize(Number(event.target.value))}
-              disabled={!selection.compatible}
+              disabled={!selection.compatible || !bevelEnabled}
             />
             <span>px</span>
           </label>
         </div>
-        <p className="hint">Applies the same diagonal cut to all four corners.</p>
+        <p className="hint">Works independently from Borders. Closed linear vectors bevel both outer and inner corners.</p>
       </section>
 
       <section className="panel-section borders-section">
@@ -124,7 +133,7 @@ function App() {
             <p className="eyebrow">APPEARANCE</p>
             <h2>Borders</h2>
           </div>
-          <button className="secondary" disabled={!selection.compatible} onClick={() => setBorders((current) => [...current, newBorder()])}>+ Add</button>
+          <div className="heading-actions"><label className="toggle"><input type="checkbox" checked={bordersEnabled} disabled={!selection.compatible} onChange={(event) => setBordersEnabled(event.target.checked)} /><span /></label><button className="secondary" disabled={!selection.compatible || !bordersEnabled} onClick={() => setBorders((current) => [...current, newBorder()])}>+ Add</button></div>
         </div>
 
         {borders.length === 0 ? (
@@ -136,15 +145,15 @@ function App() {
               <div className="border-card__top">
                 <span>Border {index + 1}</span>
                 <div className="row-actions">
-                  <button title="Move border up" disabled={!selection.compatible || index === 0} onClick={() => moveBorder(index, -1)}>↑</button>
-                  <button title="Move border down" disabled={!selection.compatible || index === borders.length - 1} onClick={() => moveBorder(index, 1)}>↓</button>
-                  <button title="Remove border" disabled={!selection.compatible} onClick={() => setBorders((current) => current.filter((item) => item.id !== border.id))}>×</button>
+                  <button title="Move border up" disabled={!selection.compatible || !bordersEnabled || index === 0} onClick={() => moveBorder(index, -1)}>↑</button>
+                  <button title="Move border down" disabled={!selection.compatible || !bordersEnabled || index === borders.length - 1} onClick={() => moveBorder(index, 1)}>↓</button>
+                  <button title="Remove border" disabled={!selection.compatible || !bordersEnabled} onClick={() => setBorders((current) => current.filter((item) => item.id !== border.id))}>×</button>
                 </div>
               </div>
               <div className="field-grid">
                 <label>
                   <span>Alignment</span>
-                  <select value={border.align} disabled={!selection.compatible} onChange={(event) => updateBorder(border.id, { align: event.target.value as BorderDefinition['align'] })}>
+                  <select value={border.align} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { align: event.target.value as BorderDefinition['align'] })}>
                     <option value="OUTSIDE">Outside</option>
                     <option value="CENTER">Center</option>
                     <option value="INSIDE">Inside</option>
@@ -152,18 +161,18 @@ function App() {
                 </label>
                 <label>
                   <span>Weight</span>
-                  <div className="input-with-suffix"><input type="number" min="0.1" step="0.1" value={border.weight} disabled={!selection.compatible} onChange={(event) => updateBorder(border.id, { weight: Number(event.target.value) })} /><em>px</em></div>
+                  <div className="input-with-suffix"><input type="number" min="0.1" step="0.1" value={border.weight} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { weight: Number(event.target.value) })} /><em>px</em></div>
                 </label>
                 <label>
                   <span>Color</span>
                   <div className="color-control">
-                    <input aria-label={`Color picker for border ${index + 1}`} type="color" value={color} disabled={!selection.compatible} onChange={(event) => updateColor(border.id, { hex: event.target.value.toUpperCase() })} />
-                    <input aria-label={`Hex value for border ${index + 1}`} value={border.color.hex} disabled={!selection.compatible} spellCheck="false" onChange={(event) => updateColor(border.id, { hex: event.target.value })} onBlur={() => { const normalized = normalizeHex(border.color.hex); if (normalized) updateColor(border.id, { hex: normalized }); }} />
+                    <input aria-label={`Color picker for border ${index + 1}`} type="color" value={color} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { hex: event.target.value.toUpperCase() })} />
+                    <input aria-label={`Hex value for border ${index + 1}`} value={border.color.hex} disabled={!selection.compatible || !bordersEnabled} spellCheck="false" onChange={(event) => updateColor(border.id, { hex: event.target.value })} onBlur={() => { const normalized = normalizeHex(border.color.hex); if (normalized) updateColor(border.id, { hex: normalized }); }} />
                   </div>
                 </label>
                 <label>
                   <span>Opacity</span>
-                  <div className="input-with-suffix"><input type="number" min="0" max="100" step="1" value={border.color.opacity} disabled={!selection.compatible} onChange={(event) => updateColor(border.id, { opacity: Number(event.target.value) })} /><em>%</em></div>
+                  <div className="input-with-suffix"><input type="number" min="0" max="100" step="1" value={border.color.opacity} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { opacity: Number(event.target.value) })} /><em>%</em></div>
                 </label>
               </div>
             </article>
@@ -175,7 +184,7 @@ function App() {
 
       <footer>
         {selection.managed && <button className="danger" onClick={() => post({ type: 'restore' })}>Restore original</button>}
-        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelSize, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
+        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
       </footer>
     </main>
   );
