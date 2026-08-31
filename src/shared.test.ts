@@ -41,6 +41,7 @@ describe('normalización y validación', () => {
     expect(validateProfile(true, true, 8, 8, 4, 90, [border('a', 'INSIDE', 1)])).toMatch(/angle/);
     expect(validateProfile(true, true, 8, 8, 90, 176, [border('a', 'INSIDE', 1)])).toMatch(/Inner/);
     expect(validateProfile(true, true, 8, -1, 90, 90, [border('a', 'INSIDE', 1)])).toMatch(/Inner corner bevel/);
+    expect(validateProfile(true, true, 8, 8, 90, 90, [], [{ id: '0:0', bevelSize: 8, spreadAngle: 180, enabled: true, guidesOutward: true }])).toMatch(/corner angle/);
   });
 });
 

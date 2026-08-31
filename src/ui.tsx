@@ -9,8 +9,10 @@ import {
   makeId,
   normalizeHex,
   type BorderDefinition,
+  type CornerSetting,
   type Preset,
   type PluginToUiMessage,
+  type ShapePreview,
   type UiSelection,
 } from './shared';
 import './ui.css';
@@ -49,6 +51,9 @@ function App() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState('');
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
+  const [preview, setPreview] = useState<ShapePreview | null>(null);
+  const [cornerSettings, setCornerSettings] = useState<CornerSetting[]>([]);
+  const [selectedCornerId, setSelectedCornerId] = useState<string | null>(null);
 
   useEffect(() => {
     const listener = (event: MessageEvent<{ pluginMessage?: PluginToUiMessage }>) => {
@@ -56,6 +61,7 @@ function App() {
       if (!message) return;
       if (message.type === 'selection') {
         setSelection(message.payload);
+        setPreview(message.payload.preview ?? null);
         if (message.payload.profile) {
           setBevelEnabled(message.payload.profile.bevelEnabled);
           setBordersEnabled(message.payload.profile.bordersEnabled);
@@ -65,9 +71,13 @@ function App() {
           setBevelSpreadAngle(message.payload.profile.bevelSpreadAngle);
           setInnerCornerSpreadAngle(message.payload.profile.innerCornerSpreadAngle);
           setInnerCornerGuidesOutward(message.payload.profile.innerCornerGuidesOutward);
+          setCornerSettings(message.payload.profile.cornerSettings);
+          setSelectedCornerId(message.payload.profile.cornerSettings[0]?.id ?? null);
           setBorders(message.payload.profile.borders);
         } else if (!message.payload.compatible) {
           setBorders([]);
+          setCornerSettings([]);
+          setSelectedCornerId(null);
         }
       }
       if (message.type === 'notice') setNotice({ message: message.message, tone: message.tone });
@@ -85,8 +95,16 @@ function App() {
     const hasCornerBevel = bevelSize > 0 || innerCornerBevelSize > 0;
     if (bevelEnabled && bordersEnabled && hasCornerBevel && borders.length > 0 && (!Number.isFinite(bevelSpreadAngle) || bevelSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || bevelSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) return false;
     if (bevelEnabled && bordersEnabled && hasCornerBevel && borders.length > 0 && (!Number.isFinite(innerCornerSpreadAngle) || innerCornerSpreadAngle < MIN_BEVEL_SPREAD_ANGLE || innerCornerSpreadAngle > MAX_BEVEL_SPREAD_ANGLE)) return false;
+    if (cornerSettings.some((corner) => !Number.isFinite(corner.bevelSize) || corner.bevelSize < 0 || !Number.isFinite(corner.spreadAngle) || corner.spreadAngle < MIN_BEVEL_SPREAD_ANGLE || corner.spreadAngle > MAX_BEVEL_SPREAD_ANGLE)) return false;
     return !bordersEnabled || borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
-  }, [bevelEnabled, bevelSpreadAngle, bordersEnabled, bevelSize, borders, innerCornerBevelSize, innerCornerSpreadAngle, selection.compatible]);
+  }, [bevelEnabled, bevelSpreadAngle, bordersEnabled, bevelSize, borders, cornerSettings, innerCornerBevelSize, innerCornerSpreadAngle, selection.compatible]);
+
+  const selectedCorner = preview?.corners.find((corner) => corner.id === selectedCornerId) ?? null;
+  const selectedCornerSetting = cornerSettings.find((corner) => corner.id === selectedCornerId) ?? null;
+
+  function updateCorner(id: string, patch: Partial<CornerSetting>): void {
+    setCornerSettings((current) => current.map((corner) => corner.id === id ? { ...corner, ...patch } : corner));
+  }
 
   function updateBorder(id: string, patch: Partial<BorderDefinition>): void {
     setBorders((current) => current.map((border) => border.id === id ? { ...border, ...patch } : border));
@@ -136,108 +154,31 @@ function App() {
           </div>
           <label className="toggle"><input type="checkbox" checked={bevelEnabled} disabled={!selection.compatible} onChange={(event) => setBevelEnabled(event.target.checked)} /><span /></label>
         </div>
-        <div className="bevel-controls">
-          <input aria-label="Bevel slider" className="bevel-slider" type="range" min="0" max="100" step="1" value={Math.min(100, Math.max(0, bevelSize || 0))} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => setBevelSize(Number(event.target.value))} />
-          <label className="compact-field">
-            <input
-              aria-label="Bevel size in pixels"
-              type="number"
-              min="0"
-              step="1"
-              value={Number.isFinite(bevelSize) ? bevelSize : ''}
-              onChange={(event) => setBevelSize(Number(event.target.value))}
-              disabled={!selection.compatible || !bevelEnabled}
-            />
-            <span>px</span>
-          </label>
-        </div>
-        <p className="hint">Outer corner bevel. Works independently from Borders.</p>
-        <div className="inner-bevel-controls">
-          <div className="progress-angle__heading">
-            <span>Inner corner bevel</span>
-            <strong>{Number.isFinite(innerCornerBevelSize) ? innerCornerBevelSize : '—'}px</strong>
+        {preview ? <>
+          <div className="corner-preview" aria-label="Corner preview">
+            <svg viewBox={`0 0 ${Math.max(preview.width, 1)} ${Math.max(preview.height, 1)}`} preserveAspectRatio="xMidYMid meet">
+              {preview.contours.map((contour, index) => <path className="corner-preview__shape" key={index} d={`M ${contour.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`} />)}
+              {preview.corners.map((corner, index) => {
+                const setting = cornerSettings.find((item) => item.id === corner.id);
+                const selected = corner.id === selectedCornerId;
+                return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
+                  <circle cx={corner.x} cy={corner.y} r={Math.max(preview.width, preview.height) * .025} />
+                  <text x={corner.x} y={corner.y}>{index + 1}</text>
+                </g>;
+              })}
+            </svg>
           </div>
-          <div className="bevel-controls">
-            <input aria-label="Inner corner bevel slider" className="bevel-slider" type="range" min="0" max="100" step="1" value={Math.min(100, Math.max(0, innerCornerBevelSize || 0))} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => setInnerCornerBevelSize(Number(event.target.value))} />
-            <label className="compact-field">
-              <input aria-label="Inner corner bevel size in pixels" type="number" min="0" step="1" value={Number.isFinite(innerCornerBevelSize) ? innerCornerBevelSize : ''} onChange={(event) => setInnerCornerBevelSize(Number(event.target.value))} disabled={!selection.compatible || !bevelEnabled} />
-              <span>px</span>
-            </label>
-          </div>
-          <label className="right-angle-toggle">
-            <input type="checkbox" checked={onlyRightAngleBevel} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => setOnlyRightAngleBevel(event.target.checked)} />
-            <span>Only bevel 90° corners</span>
-          </label>
-        </div>
-        <div className="progress-angle">
-          <div className="progress-angle__heading">
-            <span>Outer corner spread angle</span>
-            <strong>{Number.isFinite(bevelSpreadAngle) ? bevelSpreadAngle : '—'}°</strong>
-          </div>
-          <div className="bevel-controls">
-            <input
-              aria-label="Bevel spread angle slider"
-              className="bevel-slider"
-              type="range"
-              min={MIN_BEVEL_SPREAD_ANGLE}
-              max={MAX_BEVEL_SPREAD_ANGLE}
-              step="1"
-              value={Math.min(MAX_BEVEL_SPREAD_ANGLE, Math.max(MIN_BEVEL_SPREAD_ANGLE, bevelSpreadAngle || DEFAULT_BEVEL_SPREAD_ANGLE))}
-              disabled={!selection.compatible || !bevelEnabled || (bevelSize <= 0 && innerCornerBevelSize <= 0) || !bordersEnabled || borders.length === 0}
-              onChange={(event) => setBevelSpreadAngle(Number(event.target.value))}
-            />
-            <label className="compact-field">
-              <input
-                aria-label="Bevel spread angle in degrees"
-                type="number"
-                min={MIN_BEVEL_SPREAD_ANGLE}
-                max={MAX_BEVEL_SPREAD_ANGLE}
-                step="1"
-                value={Number.isFinite(bevelSpreadAngle) ? bevelSpreadAngle : ''}
-                onChange={(event) => setBevelSpreadAngle(Number(event.target.value))}
-                disabled={!selection.compatible || !bevelEnabled || (bevelSize <= 0 && innerCornerBevelSize <= 0) || !bordersEnabled || borders.length === 0}
-              />
-              <span>°</span>
-            </label>
-          </div>
-          <p className="hint">The angle between the two guides that connect matching bevel corners. 90° keeps them perpendicular.</p>
-          <div className="inner-corner-controls">
-            <div className="progress-angle__heading">
-              <span>Inner corner spread angle</span>
-              <strong>{Number.isFinite(innerCornerSpreadAngle) ? innerCornerSpreadAngle : '—'}°</strong>
+          <p className="hint">Click a corner in the preview, then configure it below. Disabled corners remain square.</p>
+          {selectedCorner && selectedCornerSetting && <div className="corner-editor">
+            <div className="corner-editor__heading"><strong>Corner {preview.corners.findIndex((corner) => corner.id === selectedCorner.id) + 1}</strong><span>{selectedCorner.isConcave ? 'Inner corner' : 'Outer corner'}</span></div>
+            <label className="corner-enabled"><input type="checkbox" checked={selectedCornerSetting.enabled} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => updateCorner(selectedCorner.id, { enabled: event.target.checked })} /><span>Apply bevel to this corner</span></label>
+            <div className="corner-fields">
+              <label><span>Bevel size</span><div className="input-with-suffix"><input aria-label="Selected corner bevel size" type="number" min="0" step="1" value={Number.isFinite(selectedCornerSetting.bevelSize) ? selectedCornerSetting.bevelSize : ''} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { bevelSize: Number(event.target.value) })} /><em>px</em></div></label>
+              <label><span>Spread angle</span><div className="input-with-suffix"><input aria-label="Selected corner spread angle" type="number" min={MIN_BEVEL_SPREAD_ANGLE} max={MAX_BEVEL_SPREAD_ANGLE} step="1" value={Number.isFinite(selectedCornerSetting.spreadAngle) ? selectedCornerSetting.spreadAngle : ''} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { spreadAngle: Number(event.target.value) })} /><em>°</em></div></label>
             </div>
-            <div className="bevel-controls">
-              <input
-                aria-label="Inner corner spread angle slider"
-                className="bevel-slider"
-                type="range"
-                min={MIN_BEVEL_SPREAD_ANGLE}
-                max={MAX_BEVEL_SPREAD_ANGLE}
-                step="1"
-                value={Math.min(MAX_BEVEL_SPREAD_ANGLE, Math.max(MIN_BEVEL_SPREAD_ANGLE, innerCornerSpreadAngle || DEFAULT_BEVEL_SPREAD_ANGLE))}
-                disabled={!selection.compatible || !bevelEnabled || (bevelSize <= 0 && innerCornerBevelSize <= 0) || !bordersEnabled || borders.length === 0}
-                onChange={(event) => setInnerCornerSpreadAngle(Number(event.target.value))}
-              />
-              <label className="compact-field">
-                <input
-                  aria-label="Inner corner spread angle in degrees"
-                  type="number"
-                  min={MIN_BEVEL_SPREAD_ANGLE}
-                  max={MAX_BEVEL_SPREAD_ANGLE}
-                  step="1"
-                  value={Number.isFinite(innerCornerSpreadAngle) ? innerCornerSpreadAngle : ''}
-                  onChange={(event) => setInnerCornerSpreadAngle(Number(event.target.value))}
-                  disabled={!selection.compatible || !bevelEnabled || (bevelSize <= 0 && innerCornerBevelSize <= 0) || !bordersEnabled || borders.length === 0}
-                />
-                <span>°</span>
-              </label>
-            </div>
-            <label className="inner-corner-toggle">
-              <input type="checkbox" checked={innerCornerGuidesOutward} disabled={!selection.compatible || !bevelEnabled || (bevelSize <= 0 && innerCornerBevelSize <= 0) || !bordersEnabled || borders.length === 0} onChange={(event) => setInnerCornerGuidesOutward(event.target.checked)} />
-              <span>Open inner corner guides outward</span>
-            </label>
-          </div>
-        </div>
+            {selectedCorner.isConcave && <label className="corner-enabled"><input type="checkbox" checked={selectedCornerSetting.guidesOutward} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { guidesOutward: event.target.checked })} /><span>Open inner guides outward</span></label>}
+          </div>}
+        </> : <div className="empty-state">Corner controls require a closed shape made only of straight segments. Borders still work on circles and curved vectors.</div>}
       </section>
 
       <section className="panel-section presets-section">
@@ -250,7 +191,7 @@ function App() {
         </div>
         <div className="preset-save">
           <input aria-label="Preset name" placeholder="Preset name" value={presetName} onChange={(event) => setPresetName(event.target.value)} />
-          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders } }); setPresetName(''); }}>Save</button>
+          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, cornerSettings, borders } }); setPresetName(''); }}>Save</button>
         </div>
         {presets.length === 0 ? <p className="preset-empty">Save the current Bevel and Borders settings to reuse them in this file.</p> : (
           <div className="preset-list">
@@ -322,7 +263,7 @@ function App() {
 
       <footer>
         {selection.managed && <button className="danger" onClick={() => post({ type: 'restore' })}>Restore original</button>}
-        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
+        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, cornerSettings, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
       </footer>
     </main>
   );

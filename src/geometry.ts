@@ -1,3 +1,5 @@
+import type { CornerSetting } from './shared';
+
 export interface Point { x: number; y: number; }
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number; }
 export interface BevelGeometry { contoursAt(offset: number): Point[][]; bounds(paths: Point[][]): Bounds; }
@@ -69,7 +71,7 @@ function contourDepth(contour: Point[], allContours: Point[][]): number {
   return allContours.reduce((depth, candidate) => candidate === contour || !pointInPolygon(sample, candidate) ? depth : depth + 1, 0);
 }
 
-function buildCorners(points: Point[], allContours: Point[][], bevelSize: number, spreadAngle: number, innerCornerGuidesOutward: boolean, innerCornerSpreadAngle: number, innerCornerBevelSize: number, onlyRightAngleBevel: boolean): Corner[] {
+function buildCorners(points: Point[], allContours: Point[][], contourIndex: number, bevelSize: number, spreadAngle: number, innerCornerGuidesOutward: boolean, innerCornerSpreadAngle: number, innerCornerBevelSize: number, onlyRightAngleBevel: boolean, settings: Map<string, CornerSetting>): Corner[] {
   if (points.length < 3) throw new Error('A closed contour needs at least three points.');
   const polygonArea = signedArea(points);
   if (Math.abs(polygonArea) <= EPSILON) throw new Error('A bevel contour cannot have zero area.');
@@ -90,18 +92,20 @@ function buildCorners(points: Point[], allContours: Point[][], bevelSize: number
     const naturalAngle = Math.atan2(cross(incomingNormal, outgoingNormal), dot(incomingNormal, outgoingNormal));
     if (Math.abs(naturalAngle) < EPSILON) throw new Error('A bevel contour contains a straight-through vertex.');
     const isConcave = cross(incomingDirection, outgoingDirection) * outwardMultiplier < 0;
+    const setting = settings.get(`${contourIndex}:${index}`);
     const cornerDegrees = Math.acos(Math.min(1, Math.max(-1, dot(incomingDirection, outgoingDirection)))) * 180 / Math.PI;
-    const beveled = !onlyRightAngleBevel || Math.abs(cornerDegrees - 90) <= 1;
+    const beveled = setting ? setting.enabled : !onlyRightAngleBevel || Math.abs(cornerDegrees - 90) <= 1;
     const incomingLength = length(subtract(current, previous));
     const outgoingLength = length(subtract(next, current));
-    const cut = beveled ? Math.min(Math.max(0, isConcave ? innerCornerBevelSize : bevelSize), incomingLength * 0.45, outgoingLength * 0.45) : 0;
+    const cut = beveled ? Math.min(Math.max(0, setting?.bevelSize ?? (isConcave ? innerCornerBevelSize : bevelSize)), incomingLength * 0.45, outgoingLength * 0.45) : 0;
     const incomingAnchor = subtract(current, scale(incomingDirection, cut));
     const outgoingAnchor = add(current, scale(outgoingDirection, cut));
-    const desiredAngle = Math.sign(naturalAngle) * (isConcave ? innerTargetRadians : outerTargetRadians);
+    const targetRadians = setting ? setting.spreadAngle * Math.PI / 180 : (isConcave ? innerTargetRadians : outerTargetRadians);
+    const desiredAngle = Math.sign(naturalAngle) * targetRadians;
     const rotation = (naturalAngle - desiredAngle) / 2;
     // At concave corners, the two guide rays must open into the notch rather
     // than close into the filled shape, so their symmetric rotation reverses.
-    const guideRotation = isConcave && innerCornerGuidesOutward ? -rotation : rotation;
+    const guideRotation = isConcave && (setting?.guidesOutward ?? innerCornerGuidesOutward) ? -rotation : rotation;
     return {
       beveled,
       incomingAnchor,
@@ -140,14 +144,15 @@ function contourAtOffset(corners: Corner[], offset: number): Point[] {
   return compact;
 }
 
-export function buildBevelGeometry(contours: Point[][], bevelSize: number, spreadAngle: number, innerCornerGuidesOutward = true, innerCornerSpreadAngle = spreadAngle, innerCornerBevelSize = bevelSize, onlyRightAngleBevel = false): BevelGeometry {
+export function buildBevelGeometry(contours: Point[][], bevelSize: number, spreadAngle: number, innerCornerGuidesOutward = true, innerCornerSpreadAngle = spreadAngle, innerCornerBevelSize = bevelSize, onlyRightAngleBevel = false, cornerSettings: CornerSetting[] = []): BevelGeometry {
   if (!Number.isFinite(bevelSize) || bevelSize < 0) throw new Error('Bevel must be a number greater than or equal to 0.');
   if (!Number.isFinite(innerCornerBevelSize) || innerCornerBevelSize < 0) throw new Error('Inner corner bevel must be a number greater than or equal to 0.');
   if (!Number.isFinite(spreadAngle) || spreadAngle < 5 || spreadAngle > 175) throw new Error('Bevel spread angle must be between 5° and 175°.');
   if (!Number.isFinite(innerCornerSpreadAngle) || innerCornerSpreadAngle < 5 || innerCornerSpreadAngle > 175) throw new Error('Inner corner spread angle must be between 5° and 175°.');
   const cleaned = contours.map((contour) => contour.filter((point, index) => index === 0 || length(subtract(point, contour[index - 1])) > EPSILON));
   if (cleaned.some((contour) => contour.length < 3)) throw new Error('A bevel contour needs at least three points.');
-  const corners = cleaned.map((contour) => buildCorners(contour, cleaned, bevelSize, spreadAngle, innerCornerGuidesOutward, innerCornerSpreadAngle, innerCornerBevelSize, onlyRightAngleBevel));
+  const settings = new Map(cornerSettings.map((setting) => [setting.id, setting]));
+  const corners = cleaned.map((contour, index) => buildCorners(contour, cleaned, index, bevelSize, spreadAngle, innerCornerGuidesOutward, innerCornerSpreadAngle, innerCornerBevelSize, onlyRightAngleBevel, settings));
   const contoursAt = (offset: number) => corners.map((contour) => contourAtOffset(contour, offset));
   contoursAt(0);
   return { contoursAt, bounds: boundsFor };

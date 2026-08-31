@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildBevelGeometry, type Point } from './geometry';
+import type { CornerSetting } from './shared';
 
 const rectangle: Point[][] = [[
   { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 },
@@ -79,6 +80,17 @@ describe('contornos de bevel por guías', () => {
     expect(contour).toHaveLength(6);
     expect(hasPoint(contour, 100, 0)).toBe(true);
     expect(hasPoint(contour, 8, 0)).toBe(true);
+  });
+
+  it('permite excluir y configurar cada esquina de forma independiente', () => {
+    const settings: CornerSetting[] = [
+      { id: '0:0', enabled: false, bevelSize: 10, spreadAngle: 90, guidesOutward: true },
+      { id: '0:1', enabled: true, bevelSize: 18, spreadAngle: 90, guidesOutward: true },
+    ];
+    const contour = buildBevelGeometry(rectangle, 10, 90, true, 90, 10, false, settings).contoursAt(0)[0];
+    expect(hasPoint(contour, 0, 0)).toBe(true);
+    expect(hasPoint(contour, 82, 0)).toBe(true);
+    expect(hasPoint(contour, 100, 18)).toBe(true);
   });
 
   it('permite offsets válidos alrededor de esquinas cóncavas', () => {
