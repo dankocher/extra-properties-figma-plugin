@@ -41,11 +41,11 @@ h2 { font-size: 14px; }
 .corner-preview__shape { fill: #163b43; fill-rule: evenodd; stroke: #72a3aa; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .corner-preview__corner { cursor: pointer; }
 .corner-preview__corner circle { fill: #72a3aa; stroke: #071b22; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.corner-preview__number { fill: #062029; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.corner-preview__params { fill: #d9f4f2; font-weight: 800; paint-order: stroke; pointer-events: none; stroke: #071b22; stroke-linejoin: round; stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.corner-preview__number { fill: #f2ffff; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.corner-preview__params { fill: #ff6d73; font-weight: 600; pointer-events: none; }
 .corner-preview__corner.is-selected circle { fill: #8ff1cc; stroke: #eafffb; }
 .corner-preview__corner.is-disabled circle { fill: #526b72; }
-.corner-preview__corner.is-disabled .corner-preview__params { fill: #9bb2b7; }
+.corner-preview__corner.is-disabled .corner-preview__params { fill: #ff989b; }
 .corner-editor { display: grid; gap: 10px; margin-top: 12px; padding: 10px; border: 1px solid #294a54; border-radius: 8px; background: #0a2630; }
 .corner-editor__heading { display: flex; align-items: baseline; justify-content: space-between; color: #d8edef; font-size: 11px; }
 .corner-editor__heading span { color: #7daab0; font-size: 10px; }

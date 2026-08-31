@@ -101,6 +101,7 @@ function App() {
 
   const selectedCorner = preview?.corners.find((corner) => corner.id === selectedCornerId) ?? null;
   const selectedCornerSetting = cornerSettings.find((corner) => corner.id === selectedCornerId) ?? null;
+  const previewPadding = preview ? Math.max(Math.max(preview.width, preview.height) * .16, 40) : 0;
 
   function updateCorner(id: string, patch: Partial<CornerSetting>): void {
     setCornerSettings((current) => current.map((corner) => corner.id === id ? { ...corner, ...patch } : corner));
@@ -156,24 +157,22 @@ function App() {
         </div>
         {preview ? <>
           <div className="corner-preview" aria-label="Corner preview">
-            <svg viewBox={`0 0 ${Math.max(preview.width, 1)} ${Math.max(preview.height, 1)}`} preserveAspectRatio="xMidYMid meet">
+            <svg viewBox={`${-previewPadding} ${-previewPadding} ${Math.max(preview.width, 1) + previewPadding * 2} ${Math.max(preview.height, 1) + previewPadding * 2}`} preserveAspectRatio="xMidYMid meet">
               {preview.contours.map((contour, index) => <path className="corner-preview__shape" key={index} d={`M ${contour.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`} />)}
               {preview.corners.map((corner, index) => {
                 const setting = cornerSettings.find((item) => item.id === corner.id);
                 const selected = corner.id === selectedCornerId;
                 const previewSize = Math.max(preview.width, preview.height);
-                const offset = Math.max(previewSize * .08, 20);
-                const markerRadius = Math.max(previewSize * .028, 7);
-                const labelFontSize = Math.max(previewSize * .055, 16);
-                const markerFontSize = Math.max(previewSize * .035, 11);
+                const offset = Math.max(previewSize * .14, 32);
+                const markerRadius = Math.max(previewSize * .047, 11);
+                const labelFontSize = Math.max(previewSize * .05, 15);
+                const markerFontSize = Math.max(previewSize * .052, 15);
                 const centerX = preview.width / 2; const centerY = preview.height / 2;
-                const distance = Math.hypot(corner.x - centerX, corner.y - centerY) || 1;
-                const directionX = (corner.x - centerX) / distance; const directionY = (corner.y - centerY) / distance;
                 const label = setting?.enabled === false ? 'Off' : `${setting?.bevelSize ?? 0}px/${setting?.spreadAngle ?? DEFAULT_BEVEL_SPREAD_ANGLE}°`;
-                const labelToRight = directionX >= 0;
-                const labelWidth = labelFontSize * (setting?.enabled === false ? 1.8 : 4.8);
-                const labelX = Math.min(Math.max(corner.x + directionX * offset, labelToRight ? 0 : labelWidth), labelToRight ? preview.width - labelWidth : preview.width);
-                const labelY = Math.min(Math.max(corner.y + directionY * offset, labelFontSize), preview.height - labelFontSize * .35);
+                const labelToRight = corner.x <= centerX;
+                const labelAbove = corner.y <= centerY;
+                const labelX = corner.x + (labelToRight ? offset * .35 : -offset * .35);
+                const labelY = corner.y + (labelAbove ? -offset * .72 : offset * .72);
                 return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
                   <circle cx={corner.x} cy={corner.y} r={markerRadius} />
                   <text className="corner-preview__number" x={corner.x} y={corner.y} fontSize={markerFontSize}>{index + 1}</text>
