@@ -161,9 +161,17 @@ function App() {
               {preview.corners.map((corner, index) => {
                 const setting = cornerSettings.find((item) => item.id === corner.id);
                 const selected = corner.id === selectedCornerId;
+                const offset = Math.max(preview.width, preview.height) * .042;
+                const labelToRight = corner.x <= preview.width / 2;
+                const labelBelow = corner.y <= preview.height / 2;
+                const labelX = corner.x + (labelToRight ? offset : -offset);
+                const labelY = corner.y + (labelBelow ? offset : -offset);
                 return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
                   <circle cx={corner.x} cy={corner.y} r={Math.max(preview.width, preview.height) * .025} />
-                  <text x={corner.x} y={corner.y}>{index + 1}</text>
+                  <text className="corner-preview__number" x={corner.x} y={corner.y}>{index + 1}</text>
+                  <text className="corner-preview__params" x={labelX} y={labelY} textAnchor={labelToRight ? 'start' : 'end'}>
+                    {setting?.enabled === false ? 'Off' : `${setting?.bevelSize ?? 0}px · ${setting?.spreadAngle ?? DEFAULT_BEVEL_SPREAD_ANGLE}°`}
+                  </text>
                 </g>;
               })}
             </svg>
