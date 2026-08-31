@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   DEFAULT_BEVEL_SPREAD_ANGLE,
   DEFAULT_INNER_CORNER_GUIDES_OUTWARD,
+  DEFAULT_ONLY_RIGHT_ANGLE_BEVEL,
   MAX_BEVEL_SPREAD_ANGLE,
   MIN_BEVEL_SPREAD_ANGLE,
   makeId,
@@ -38,6 +39,7 @@ function App() {
   const [selection, setSelection] = useState<UiSelection>(defaultSelection);
   const [bevelSize, setBevelSize] = useState(8);
   const [innerCornerBevelSize, setInnerCornerBevelSize] = useState(8);
+  const [onlyRightAngleBevel, setOnlyRightAngleBevel] = useState(DEFAULT_ONLY_RIGHT_ANGLE_BEVEL);
   const [bevelSpreadAngle, setBevelSpreadAngle] = useState(DEFAULT_BEVEL_SPREAD_ANGLE);
   const [innerCornerSpreadAngle, setInnerCornerSpreadAngle] = useState(DEFAULT_BEVEL_SPREAD_ANGLE);
   const [innerCornerGuidesOutward, setInnerCornerGuidesOutward] = useState(DEFAULT_INNER_CORNER_GUIDES_OUTWARD);
@@ -59,6 +61,7 @@ function App() {
           setBordersEnabled(message.payload.profile.bordersEnabled);
           setBevelSize(message.payload.profile.bevelSize);
           setInnerCornerBevelSize(message.payload.profile.innerCornerBevelSize);
+          setOnlyRightAngleBevel(message.payload.profile.onlyRightAngleBevel);
           setBevelSpreadAngle(message.payload.profile.bevelSpreadAngle);
           setInnerCornerSpreadAngle(message.payload.profile.innerCornerSpreadAngle);
           setInnerCornerGuidesOutward(message.payload.profile.innerCornerGuidesOutward);
@@ -161,6 +164,10 @@ function App() {
               <span>px</span>
             </label>
           </div>
+          <label className="right-angle-toggle">
+            <input type="checkbox" checked={onlyRightAngleBevel} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => setOnlyRightAngleBevel(event.target.checked)} />
+            <span>Only bevel 90° corners</span>
+          </label>
         </div>
         <div className="progress-angle">
           <div className="progress-angle__heading">
@@ -243,7 +250,7 @@ function App() {
         </div>
         <div className="preset-save">
           <input aria-label="Preset name" placeholder="Preset name" value={presetName} onChange={(event) => setPresetName(event.target.value)} />
-          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders } }); setPresetName(''); }}>Save</button>
+          <button className="secondary" disabled={!valid || !presetName.trim()} onClick={() => { post({ type: 'savePreset', name: presetName, profile: { bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders } }); setPresetName(''); }}>Save</button>
         </div>
         {presets.length === 0 ? <p className="preset-empty">Save the current Bevel and Borders settings to reuse them in this file.</p> : (
           <div className="preset-list">
@@ -315,7 +322,7 @@ function App() {
 
       <footer>
         {selection.managed && <button className="danger" onClick={() => post({ type: 'restore' })}>Restore original</button>}
-        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
+        <button className="primary" disabled={!valid} onClick={() => post({ type: 'apply', bevelEnabled, bordersEnabled, bevelSize, innerCornerBevelSize, onlyRightAngleBevel, bevelSpreadAngle, innerCornerSpreadAngle, innerCornerGuidesOutward, borders })}>{selection.managed ? 'Update' : 'Apply'}</button>
       </footer>
     </main>
   );

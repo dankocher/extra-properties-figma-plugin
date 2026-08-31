@@ -27,6 +27,8 @@ h2 { font-size: 14px; }
 .progress-angle__heading { display: flex; align-items: baseline; justify-content: space-between; color: #cfe4e8; font-size: 11px; font-weight: 700; }
 .progress-angle__heading strong { color: #8ff1cc; font-variant-numeric: tabular-nums; }
 .inner-bevel-controls { margin-top: 14px; padding-top: 13px; border-top: 1px solid #1c3a43; }
+.right-angle-toggle { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: #b7d0d4; font-size: 11px; }
+.right-angle-toggle input { margin: 0; accent-color: #49d8c1; }
 .inner-corner-controls { margin-top: 13px; padding-top: 13px; border-top: 1px solid #1c3a43; }
 .inner-corner-toggle { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: #b7d0d4; font-size: 11px; }
 .inner-corner-toggle input { margin: 0; accent-color: #49d8c1; }

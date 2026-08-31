@@ -1,11 +1,12 @@
 export const PLUGIN_DATA_KEY = 'extra-properties-managed-style';
 export const AUXILIARY_DATA_KEY = 'extra-properties-role';
-export const STYLE_VERSION = 6;
-export const PRESET_GEOMETRY_VERSION = 4;
+export const STYLE_VERSION = 7;
+export const PRESET_GEOMETRY_VERSION = 5;
 export const DEFAULT_BEVEL_SPREAD_ANGLE = 90;
 export const MIN_BEVEL_SPREAD_ANGLE = 5;
 export const MAX_BEVEL_SPREAD_ANGLE = 175;
 export const DEFAULT_INNER_CORNER_GUIDES_OUTWARD = true;
+export const DEFAULT_ONLY_RIGHT_ANGLE_BEVEL = false;
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';
 
@@ -27,6 +28,7 @@ export interface ManagedStyle {
   bordersEnabled: boolean;
   bevelSize: number;
   innerCornerBevelSize: number;
+  onlyRightAngleBevel: boolean;
   bevelSpreadAngle: number;
   innerCornerSpreadAngle: number;
   innerCornerGuidesOutward: boolean;
@@ -45,6 +47,7 @@ export interface Preset {
   bordersEnabled: boolean;
   bevelSize: number;
   innerCornerBevelSize: number;
+  onlyRightAngleBevel: boolean;
   bevelSpreadAngle: number;
   innerCornerSpreadAngle: number;
   innerCornerGuidesOutward: boolean;
@@ -52,7 +55,7 @@ export interface Preset {
   borders: BorderDefinition[];
 }
 
-export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'innerCornerBevelSize' | 'bevelSpreadAngle' | 'innerCornerSpreadAngle' | 'innerCornerGuidesOutward' | 'borders'>;
+export type EditableProfile = Pick<Preset, 'bevelEnabled' | 'bordersEnabled' | 'bevelSize' | 'innerCornerBevelSize' | 'onlyRightAngleBevel' | 'bevelSpreadAngle' | 'innerCornerSpreadAngle' | 'innerCornerGuidesOutward' | 'borders'>;
 
 export interface BorderPlacement {
   border: BorderDefinition;
@@ -75,7 +78,7 @@ export type PluginToUiMessage =
 
 export type UiToPluginMessage =
   | { type: 'ready' }
-  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; innerCornerBevelSize: number; bevelSpreadAngle: number; innerCornerSpreadAngle: number; innerCornerGuidesOutward: boolean; borders: BorderDefinition[] }
+  | { type: 'apply'; bevelEnabled: boolean; bordersEnabled: boolean; bevelSize: number; innerCornerBevelSize: number; onlyRightAngleBevel: boolean; bevelSpreadAngle: number; innerCornerSpreadAngle: number; innerCornerGuidesOutward: boolean; borders: BorderDefinition[] }
   | { type: 'savePreset'; name: string; profile: EditableProfile }
   | { type: 'applyPreset'; id: string }
   | { type: 'deletePreset'; id: string }

@@ -71,6 +71,16 @@ describe('contornos de bevel por guías', () => {
     expect(hasPoint(contour, 45, 49)).toBe(true);
   });
 
+  it('puede limitar el bevel a esquinas de 90 grados', () => {
+    const shape: Point[][] = [[
+      { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 130, y: 60 }, { x: 0, y: 60 },
+    ]];
+    const contour = buildBevelGeometry(shape, 8, 90, true, 90, 8, true).contoursAt(0)[0];
+    expect(contour).toHaveLength(6);
+    expect(hasPoint(contour, 100, 0)).toBe(true);
+    expect(hasPoint(contour, 8, 0)).toBe(true);
+  });
+
   it('permite offsets válidos alrededor de esquinas cóncavas', () => {
     const shape: Point[][] = [[
       { x: 0, y: 40 }, { x: 55, y: 40 }, { x: 55, y: 0 }, { x: 125, y: 0 },
