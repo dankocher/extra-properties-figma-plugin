@@ -36,7 +36,7 @@ h2 { font-size: 14px; }
 .compact-field input { width: 52px; border: 0; padding: 6px 2px 6px 7px; outline: 0; text-align: right; background: transparent; color: #eef5f6; }
 .compact-field span, .input-with-suffix em { padding-right: 7px; color: #91aeb5; font-size: 11px; font-style: normal; }
 .hint { margin-top: 9px; color: #83a4ad; font-size: 11px; line-height: 1.35; }
-.corner-preview { height: 250px; margin-top: 13px; overflow: hidden; border: 1px solid #345660; border-radius: 8px; padding: 12px; background: #071b22; }
+.corner-preview { height: 220px; margin-top: 13px; overflow: hidden; border: 1px solid #345660; border-radius: 8px; padding: 12px; background: #071b22; }
 .corner-preview svg { width: 100%; height: 100%; overflow: visible; }
 .corner-preview__shape { fill: #163b43; fill-rule: evenodd; stroke: #72a3aa; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .corner-preview__corner { cursor: pointer; }

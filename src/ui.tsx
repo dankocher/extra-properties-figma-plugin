@@ -162,19 +162,23 @@ function App() {
                 const setting = cornerSettings.find((item) => item.id === corner.id);
                 const selected = corner.id === selectedCornerId;
                 const previewSize = Math.max(preview.width, preview.height);
-                const offset = Math.max(previewSize * .075, 22);
-                const markerRadius = Math.max(previewSize * .04, 10);
-                const labelFontSize = Math.max(previewSize * .08, 22);
-                const markerFontSize = Math.max(previewSize * .05, 14);
-                const labelToRight = corner.x <= preview.width / 2;
-                const labelBelow = corner.y <= preview.height / 2;
-                const labelX = corner.x + (labelToRight ? offset : -offset);
-                const labelY = corner.y + (labelBelow ? offset : -offset);
+                const offset = Math.max(previewSize * .08, 20);
+                const markerRadius = Math.max(previewSize * .028, 7);
+                const labelFontSize = Math.max(previewSize * .055, 16);
+                const markerFontSize = Math.max(previewSize * .035, 11);
+                const centerX = preview.width / 2; const centerY = preview.height / 2;
+                const distance = Math.hypot(corner.x - centerX, corner.y - centerY) || 1;
+                const directionX = (corner.x - centerX) / distance; const directionY = (corner.y - centerY) / distance;
+                const label = setting?.enabled === false ? 'Off' : `${setting?.bevelSize ?? 0}px/${setting?.spreadAngle ?? DEFAULT_BEVEL_SPREAD_ANGLE}°`;
+                const labelToRight = directionX >= 0;
+                const labelWidth = labelFontSize * (setting?.enabled === false ? 1.8 : 4.8);
+                const labelX = Math.min(Math.max(corner.x + directionX * offset, labelToRight ? 0 : labelWidth), labelToRight ? preview.width - labelWidth : preview.width);
+                const labelY = Math.min(Math.max(corner.y + directionY * offset, labelFontSize), preview.height - labelFontSize * .35);
                 return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
                   <circle cx={corner.x} cy={corner.y} r={markerRadius} />
                   <text className="corner-preview__number" x={corner.x} y={corner.y} fontSize={markerFontSize}>{index + 1}</text>
                   <text className="corner-preview__params" x={labelX} y={labelY} textAnchor={labelToRight ? 'start' : 'end'} fontSize={labelFontSize}>
-                    {setting?.enabled === false ? 'Off' : `${setting?.bevelSize ?? 0}px · ${setting?.spreadAngle ?? DEFAULT_BEVEL_SPREAD_ANGLE}°`}
+                    {label}
                   </text>
                 </g>;
               })}
