@@ -161,15 +161,19 @@ function App() {
               {preview.corners.map((corner, index) => {
                 const setting = cornerSettings.find((item) => item.id === corner.id);
                 const selected = corner.id === selectedCornerId;
-                const offset = Math.max(preview.width, preview.height) * .042;
+                const previewSize = Math.max(preview.width, preview.height);
+                const offset = Math.max(previewSize * .075, 22);
+                const markerRadius = Math.max(previewSize * .04, 10);
+                const labelFontSize = Math.max(previewSize * .08, 22);
+                const markerFontSize = Math.max(previewSize * .05, 14);
                 const labelToRight = corner.x <= preview.width / 2;
                 const labelBelow = corner.y <= preview.height / 2;
                 const labelX = corner.x + (labelToRight ? offset : -offset);
                 const labelY = corner.y + (labelBelow ? offset : -offset);
                 return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
-                  <circle cx={corner.x} cy={corner.y} r={Math.max(preview.width, preview.height) * .025} />
-                  <text className="corner-preview__number" x={corner.x} y={corner.y}>{index + 1}</text>
-                  <text className="corner-preview__params" x={labelX} y={labelY} textAnchor={labelToRight ? 'start' : 'end'}>
+                  <circle cx={corner.x} cy={corner.y} r={markerRadius} />
+                  <text className="corner-preview__number" x={corner.x} y={corner.y} fontSize={markerFontSize}>{index + 1}</text>
+                  <text className="corner-preview__params" x={labelX} y={labelY} textAnchor={labelToRight ? 'start' : 'end'} fontSize={labelFontSize}>
                     {setting?.enabled === false ? 'Off' : `${setting?.bevelSize ?? 0}px · ${setting?.spreadAngle ?? DEFAULT_BEVEL_SPREAD_ANGLE}°`}
                   </text>
                 </g>;
