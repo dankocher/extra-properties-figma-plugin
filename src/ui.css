@@ -58,7 +58,13 @@ h2 { font-size: 14px; }
 .secondary { background: #173842; color: #d8edef; }
 .secondary:hover:not(:disabled) { background: #24515e; }
 .empty-state { margin-top: 12px; border: 1px dashed #345660; border-radius: 7px; padding: 12px; color: #91aeb5; font-size: 11px; text-align: center; }
+.border-list { display: grid; }
+.border-insert { display: flex; align-items: center; gap: 7px; width: 100%; margin: 3px 0; border: 0; padding: 3px 0; background: transparent; color: #7daab0; font-size: 10px; font-weight: 700; text-align: center; }
+.border-insert::before, .border-insert::after { content: ''; height: 1px; flex: 1; background: #294a54; }
+.border-insert:hover:not(:disabled) { color: #8ff1cc; }
+.border-insert:hover:not(:disabled)::before, .border-insert:hover:not(:disabled)::after { background: #2b8279; }
 .border-card { margin-top: 12px; padding: 10px; border: 1px solid #294a54; border-radius: 8px; background: #0a2630; }
+.border-insert + .border-card { margin-top: 3px; }
 .border-card__top { display: flex; align-items: center; justify-content: space-between; color: #cfe4e8; font-size: 11px; font-weight: 700; }
 .row-actions { display: flex; gap: 2px; }
 .row-actions button { width: 23px; height: 21px; border: 0; border-radius: 4px; background: transparent; color: #91aeb5; font-size: 13px; }

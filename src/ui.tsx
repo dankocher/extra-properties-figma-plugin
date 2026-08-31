@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   DEFAULT_BEVEL_SPREAD_ANGLE,
@@ -101,6 +101,10 @@ function App() {
       [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
       return next;
     });
+  }
+
+  function insertBorder(index: number): void {
+    setBorders((current) => [...current.slice(0, index), newBorder(), ...current.slice(index)]);
   }
 
   return (
@@ -262,46 +266,49 @@ function App() {
 
         {borders.length === 0 ? (
           <div className="empty-state">No extra borders. You can apply only the bevel.</div>
-        ) : borders.map((border, index) => {
+        ) : <div className="border-list">{borders.map((border, index) => {
           const color = normalizeHex(border.color.hex) ?? '#000000';
           return (
-            <article className="border-card" key={border.id}>
-              <div className="border-card__top">
-                <span>Border {index + 1}</span>
-                <div className="row-actions">
-                  <button title="Move border up" disabled={!selection.compatible || !bordersEnabled || index === 0} onClick={() => moveBorder(index, -1)}>↑</button>
-                  <button title="Move border down" disabled={!selection.compatible || !bordersEnabled || index === borders.length - 1} onClick={() => moveBorder(index, 1)}>↓</button>
-                  <button title="Remove border" disabled={!selection.compatible || !bordersEnabled} onClick={() => setBorders((current) => current.filter((item) => item.id !== border.id))}>×</button>
-                </div>
-              </div>
-              <div className="field-grid">
-                <label>
-                  <span>Alignment</span>
-                  <select value={border.align} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { align: event.target.value as BorderDefinition['align'] })}>
-                    <option value="OUTSIDE">Outside</option>
-                    <option value="CENTER">Center</option>
-                    <option value="INSIDE">Inside</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Weight</span>
-                  <div className="input-with-suffix"><input type="number" min="0.1" step="0.1" value={border.weight} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { weight: Number(event.target.value) })} /><em>px</em></div>
-                </label>
-                <label>
-                  <span>Color</span>
-                  <div className="color-control">
-                    <input aria-label={`Color picker for border ${index + 1}`} type="color" value={color} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { hex: event.target.value.toUpperCase() })} />
-                    <input aria-label={`Hex value for border ${index + 1}`} value={border.color.hex} disabled={!selection.compatible || !bordersEnabled} spellCheck="false" onChange={(event) => updateColor(border.id, { hex: event.target.value })} onBlur={() => { const normalized = normalizeHex(border.color.hex); if (normalized) updateColor(border.id, { hex: normalized }); }} />
+            <Fragment key={border.id}>
+              <button className="border-insert" disabled={!selection.compatible || !bordersEnabled} onClick={() => insertBorder(index)}>Add border here</button>
+              <article className="border-card">
+                <div className="border-card__top">
+                  <span>Border {index + 1}</span>
+                  <div className="row-actions">
+                    <button title="Move border up" disabled={!selection.compatible || !bordersEnabled || index === 0} onClick={() => moveBorder(index, -1)}>↑</button>
+                    <button title="Move border down" disabled={!selection.compatible || !bordersEnabled || index === borders.length - 1} onClick={() => moveBorder(index, 1)}>↓</button>
+                    <button title="Remove border" disabled={!selection.compatible || !bordersEnabled} onClick={() => setBorders((current) => current.filter((item) => item.id !== border.id))}>×</button>
                   </div>
-                </label>
-                <label>
-                  <span>Opacity</span>
-                  <div className="input-with-suffix"><input type="number" min="0" max="100" step="1" value={border.color.opacity} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { opacity: Number(event.target.value) })} /><em>%</em></div>
-                </label>
-              </div>
-            </article>
+                </div>
+                <div className="field-grid">
+                  <label>
+                    <span>Alignment</span>
+                    <select value={border.align} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { align: event.target.value as BorderDefinition['align'] })}>
+                      <option value="OUTSIDE">Outside</option>
+                      <option value="CENTER">Center</option>
+                      <option value="INSIDE">Inside</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Weight</span>
+                    <div className="input-with-suffix"><input type="number" min="0.1" step="0.1" value={border.weight} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateBorder(border.id, { weight: Number(event.target.value) })} /><em>px</em></div>
+                  </label>
+                  <label>
+                    <span>Color</span>
+                    <div className="color-control">
+                      <input aria-label={`Color picker for border ${index + 1}`} type="color" value={color} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { hex: event.target.value.toUpperCase() })} />
+                      <input aria-label={`Hex value for border ${index + 1}`} value={border.color.hex} disabled={!selection.compatible || !bordersEnabled} spellCheck="false" onChange={(event) => updateColor(border.id, { hex: event.target.value })} onBlur={() => { const normalized = normalizeHex(border.color.hex); if (normalized) updateColor(border.id, { hex: normalized }); }} />
+                    </div>
+                  </label>
+                  <label>
+                    <span>Opacity</span>
+                    <div className="input-with-suffix"><input type="number" min="0" max="100" step="1" value={border.color.opacity} disabled={!selection.compatible || !bordersEnabled} onChange={(event) => updateColor(border.id, { opacity: Number(event.target.value) })} /><em>%</em></div>
+                  </label>
+                </div>
+              </article>
+            </Fragment>
           );
-        })}
+        })}<button className="border-insert" disabled={!selection.compatible || !bordersEnabled} onClick={() => insertBorder(borders.length)}>Add border here</button></div>}
       </section>
 
       {notice && <p className={`notice notice--${notice.tone}`}>{notice.message}</p>}
