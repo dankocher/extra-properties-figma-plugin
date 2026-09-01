@@ -54,6 +54,7 @@ function App() {
   const [preview, setPreview] = useState<ShapePreview | null>(null);
   const [cornerSettings, setCornerSettings] = useState<CornerSetting[]>([]);
   const [selectedCornerId, setSelectedCornerId] = useState<string | null>(null);
+  const [selectedCornerIds, setSelectedCornerIds] = useState<string[]>([]);
 
   useEffect(() => {
     const listener = (event: MessageEvent<{ pluginMessage?: PluginToUiMessage }>) => {
@@ -73,11 +74,13 @@ function App() {
           setInnerCornerGuidesOutward(message.payload.profile.innerCornerGuidesOutward);
           setCornerSettings(message.payload.profile.cornerSettings);
           setSelectedCornerId(message.payload.profile.cornerSettings[0]?.id ?? null);
+          setSelectedCornerIds(message.payload.profile.cornerSettings.slice(0, 1).map((corner) => corner.id));
           setBorders(message.payload.profile.borders);
         } else if (!message.payload.compatible) {
           setBorders([]);
           setCornerSettings([]);
           setSelectedCornerId(null);
+          setSelectedCornerIds([]);
         }
       }
       if (message.type === 'notice') setNotice({ message: message.message, tone: message.tone });
@@ -99,12 +102,32 @@ function App() {
     return !bordersEnabled || borders.every((border) => border.weight > 0 && Boolean(normalizeHex(border.color.hex)) && border.color.opacity >= 0 && border.color.opacity <= 100);
   }, [bevelEnabled, bevelSpreadAngle, bordersEnabled, bevelSize, borders, cornerSettings, innerCornerBevelSize, innerCornerSpreadAngle, selection.compatible]);
 
-  const selectedCorner = preview?.corners.find((corner) => corner.id === selectedCornerId) ?? null;
-  const selectedCornerSetting = cornerSettings.find((corner) => corner.id === selectedCornerId) ?? null;
+  const selectedCorners = preview?.corners.filter((corner) => selectedCornerIds.includes(corner.id)) ?? [];
+  const selectedCorner = selectedCorners.find((corner) => corner.id === selectedCornerId) ?? selectedCorners[0] ?? null;
+  const selectedCornerSettings = cornerSettings.filter((corner) => selectedCornerIds.includes(corner.id));
+  const selectedCornerSetting = selectedCorner ? cornerSettings.find((corner) => corner.id === selectedCorner.id) ?? null : null;
+  const selectedCornersEnabled = selectedCornerSettings.length > 0 && selectedCornerSettings.every((corner) => corner.enabled);
+  const selectedBevelSize = selectedCornerSettings.every((corner) => corner.bevelSize === selectedCornerSettings[0]?.bevelSize) ? selectedCornerSettings[0]?.bevelSize ?? '' : '';
+  const selectedSpreadAngle = selectedCornerSettings.every((corner) => corner.spreadAngle === selectedCornerSettings[0]?.spreadAngle) ? selectedCornerSettings[0]?.spreadAngle ?? '' : '';
+  const selectedInnerCorners = selectedCorners.filter((corner) => corner.isConcave);
+  const selectedInnerGuidesOutward = selectedInnerCorners.length > 0 && selectedInnerCorners.every((corner) => cornerSettings.find((setting) => setting.id === corner.id)?.guidesOutward);
   const previewPadding = preview ? Math.max(Math.max(preview.width, preview.height) * .16, 40) : 0;
 
-  function updateCorner(id: string, patch: Partial<CornerSetting>): void {
-    setCornerSettings((current) => current.map((corner) => corner.id === id ? { ...corner, ...patch } : corner));
+  function updateSelectedCorners(patch: Partial<CornerSetting>): void {
+    setCornerSettings((current) => current.map((corner) => selectedCornerIds.includes(corner.id) ? { ...corner, ...patch } : corner));
+  }
+
+  function updateSelectedInnerCorners(patch: Partial<CornerSetting>): void {
+    const ids = new Set(selectedInnerCorners.map((corner) => corner.id));
+    setCornerSettings((current) => current.map((corner) => ids.has(corner.id) ? { ...corner, ...patch } : corner));
+  }
+
+  function selectCorner(id: string, toggle: boolean): void {
+    setSelectedCornerIds((current) => {
+      const next = toggle ? (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]) : [id];
+      setSelectedCornerId(next.includes(id) ? id : next[0] ?? null);
+      return next;
+    });
   }
 
   function updateBorder(id: string, patch: Partial<BorderDefinition>): void {
@@ -156,12 +179,16 @@ function App() {
           <label className="toggle"><input type="checkbox" checked={bevelEnabled} disabled={!selection.compatible} onChange={(event) => setBevelEnabled(event.target.checked)} /><span /></label>
         </div>
         {preview ? <>
+          <div className="preview-toolbar">
+            <span>{selectedCornerIds.length} of {preview.corners.length} selected</span>
+            <button className="secondary" disabled={!selection.compatible || selectedCornerIds.length === preview.corners.length} onClick={() => { setSelectedCornerIds(preview.corners.map((corner) => corner.id)); setSelectedCornerId(preview.corners[0]?.id ?? null); }}>Select all</button>
+          </div>
           <div className="corner-preview" aria-label="Corner preview">
             <svg viewBox={`${-previewPadding} ${-previewPadding} ${Math.max(preview.width, 1) + previewPadding * 2} ${Math.max(preview.height, 1) + previewPadding * 2}`} preserveAspectRatio="xMidYMid meet">
               {preview.contours.map((contour, index) => <path className="corner-preview__shape" key={index} d={`M ${contour.map((point) => `${point.x} ${point.y}`).join(' L ')} Z`} />)}
               {preview.corners.map((corner, index) => {
                 const setting = cornerSettings.find((item) => item.id === corner.id);
-                const selected = corner.id === selectedCornerId;
+                const selected = selectedCornerIds.includes(corner.id);
                 const previewSize = Math.max(preview.width, preview.height);
                 const offset = Math.max(previewSize * .14, 32);
                 const markerRadius = Math.max(previewSize * .047, 11);
@@ -173,7 +200,7 @@ function App() {
                 const labelAbove = corner.y <= centerY;
                 const labelX = corner.x + (labelToRight ? offset * .35 : -offset * .35);
                 const labelY = corner.y + (labelAbove ? -offset * .72 : offset * .72);
-                return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={() => setSelectedCornerId(corner.id)}>
+                return <g key={corner.id} className={`corner-preview__corner ${selected ? 'is-selected' : ''} ${setting?.enabled === false ? 'is-disabled' : ''}`} onClick={(event) => selectCorner(corner.id, event.shiftKey)}>
                   <circle cx={corner.x} cy={corner.y} r={markerRadius} />
                   <text className="corner-preview__number" x={corner.x} y={corner.y} fontSize={markerFontSize}>{index + 1}</text>
                   <text className="corner-preview__params" x={labelX} y={labelY} textAnchor={labelToRight ? 'start' : 'end'} fontSize={labelFontSize}>
@@ -183,15 +210,15 @@ function App() {
               })}
             </svg>
           </div>
-          <p className="hint">Click a corner in the preview, then configure it below. Disabled corners remain square.</p>
+          <p className="hint">Click one corner to select it. Shift + click adds or removes individual corners. Disabled corners remain square.</p>
           {selectedCorner && selectedCornerSetting && <div className="corner-editor">
-            <div className="corner-editor__heading"><strong>Corner {preview.corners.findIndex((corner) => corner.id === selectedCorner.id) + 1}</strong><span>{selectedCorner.isConcave ? 'Inner corner' : 'Outer corner'}</span></div>
-            <label className="corner-enabled"><input type="checkbox" checked={selectedCornerSetting.enabled} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => updateCorner(selectedCorner.id, { enabled: event.target.checked })} /><span>Apply bevel to this corner</span></label>
+            <div className="corner-editor__heading"><strong>{selectedCorners.length === 1 ? `Corner ${preview.corners.findIndex((corner) => corner.id === selectedCorner.id) + 1}` : `${selectedCorners.length} corners selected`}</strong><span>{selectedCorners.length === 1 ? (selectedCorner.isConcave ? 'Inner corner' : 'Outer corner') : 'Batch edit'}</span></div>
+            <label className="corner-enabled"><input type="checkbox" checked={selectedCornersEnabled} disabled={!selection.compatible || !bevelEnabled} onChange={(event) => updateSelectedCorners({ enabled: event.target.checked })} /><span>Apply bevel to selected corners</span></label>
             <div className="corner-fields">
-              <label><span>Bevel size</span><div className="input-with-suffix"><input aria-label="Selected corner bevel size" type="number" min="0" step="1" value={Number.isFinite(selectedCornerSetting.bevelSize) ? selectedCornerSetting.bevelSize : ''} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { bevelSize: Number(event.target.value) })} /><em>px</em></div></label>
-              <label><span>Spread angle</span><div className="input-with-suffix"><input aria-label="Selected corner spread angle" type="number" min={MIN_BEVEL_SPREAD_ANGLE} max={MAX_BEVEL_SPREAD_ANGLE} step="1" value={Number.isFinite(selectedCornerSetting.spreadAngle) ? selectedCornerSetting.spreadAngle : ''} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { spreadAngle: Number(event.target.value) })} /><em>°</em></div></label>
+              <label><span>Bevel size</span><div className="input-with-suffix"><input aria-label="Selected corner bevel size" type="number" min="0" step="1" value={selectedBevelSize} placeholder="Mixed" disabled={!selection.compatible || !bevelEnabled || !selectedCornersEnabled} onChange={(event) => updateSelectedCorners({ bevelSize: Number(event.target.value) })} /><em>px</em></div></label>
+              <label><span>Spread angle</span><div className="input-with-suffix"><input aria-label="Selected corner spread angle" type="number" min={MIN_BEVEL_SPREAD_ANGLE} max={MAX_BEVEL_SPREAD_ANGLE} step="1" value={selectedSpreadAngle} placeholder="Mixed" disabled={!selection.compatible || !bevelEnabled || !selectedCornersEnabled} onChange={(event) => updateSelectedCorners({ spreadAngle: Number(event.target.value) })} /><em>°</em></div></label>
             </div>
-            {selectedCorner.isConcave && <label className="corner-enabled"><input type="checkbox" checked={selectedCornerSetting.guidesOutward} disabled={!selection.compatible || !bevelEnabled || !selectedCornerSetting.enabled} onChange={(event) => updateCorner(selectedCorner.id, { guidesOutward: event.target.checked })} /><span>Open inner guides outward</span></label>}
+            {selectedInnerCorners.length > 0 && <label className="corner-enabled"><input type="checkbox" checked={selectedInnerGuidesOutward} disabled={!selection.compatible || !bevelEnabled || !selectedCornersEnabled} onChange={(event) => updateSelectedInnerCorners({ guidesOutward: event.target.checked })} /><span>Open selected inner guides outward</span></label>}
           </div>}
         </> : <div className="empty-state">Corner controls require a closed shape made only of straight segments. Borders still work on circles and curved vectors.</div>}
       </section>
