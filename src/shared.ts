@@ -52,6 +52,7 @@ export interface ManagedStyle {
 }
 
 export interface Preset {
+  cornerPreview?: ShapePreview;
   id: string;
   name: string;
   bevelEnabled: boolean;
@@ -76,6 +77,7 @@ export interface BorderPlacement {
 }
 
 export interface UiSelection {
+  sourceId?: string;
   label: string;
   compatible: boolean;
   reason?: string;
@@ -220,4 +222,35 @@ export function chamferBandSvg(width: number, height: number, bevelSize: number,
   const outerWidth = width + outerOffset * 2;
   const outerHeight = height + outerOffset * 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${outerWidth}" height="${outerHeight}" viewBox="0 0 ${outerWidth} ${outerHeight}"><path fill-rule="evenodd" d="${contour(outerOffset)} ${contour(innerOffset, innerShift, innerShift)}"/></svg>`;
+}
+
+/** Selection survives regenerated visual nodes, but never leaks to another source. */
+export function retainCornerSelection(previousSource: string | undefined, selection: UiSelection, ids: string[]): string[] {
+  const available = selection.preview?.corners.map((corner) => corner.id) ?? [];
+  return previousSource && previousSource === selection.sourceId
+    ? ids.filter((id) => available.includes(id))
+    : available.slice(0, 1);
+}
+
+export function cornerIdsByType(preview: ShapePreview, type: 'all' | 'inner' | 'outer'): string[] {
+  return preview.corners.filter((corner) => type === 'all' || corner.isConcave === (type === 'inner')).map((corner) => corner.id);
+}
+
+/** Match spatial corners independently of path start, winding, scale, and contour order. */
+export function mapPresetCorners(preset: Preset, target: ShapePreview): CornerSetting[] {
+  if (!preset.cornerPreview) {
+    const ids = new Set(target.corners.map((corner) => corner.id));
+    return preset.cornerSettings.filter((setting) => ids.has(setting.id)).map((setting) => ({ ...setting }));
+  }
+  const source = preset.cornerPreview;
+  const settings = new Map(preset.cornerSettings.map((setting) => [setting.id, setting]));
+  return target.corners.flatMap((corner) => {
+    const candidates = source.corners.filter((candidate) => candidate.isConcave === corner.isConcave && settings.has(candidate.id));
+    const distance = (candidate: CornerPreview) => Math.hypot(
+      candidate.x / Math.max(source.width, 1) - corner.x / Math.max(target.width, 1),
+      candidate.y / Math.max(source.height, 1) - corner.y / Math.max(target.height, 1),
+    );
+    candidates.sort((a, b) => distance(a) - distance(b));
+    return candidates[0] ? [{ ...settings.get(candidates[0].id)!, id: corner.id }] : [];
+  });
 }

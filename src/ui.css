@@ -107,3 +107,6 @@ footer { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: fl
 .primary:hover:not(:disabled) { background: #50d5bf; }
 .danger { margin-right: auto; background: #41242a; color: #ffb7ad; }
 .danger:hover { background: #5a2c34; }
+
+.preview-toolbar { flex-wrap: wrap; }
+.corner-selection-actions { display: flex; gap: 6px; flex-wrap: wrap; }

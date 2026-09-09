@@ -8,6 +8,7 @@ import {
   DEFAULT_ONLY_RIGHT_ANGLE_BEVEL,
   DEFAULT_BEVEL_SPREAD_ANGLE,
   hexToRgb,
+  mapPresetCorners,
   type BorderDefinition,
   type CornerSetting,
   type EditableProfile,
@@ -131,6 +132,7 @@ async function selectionPayload(): Promise<UiSelection> {
   const cornerSettings = contours ? defaultCornerSettings(contours, style) : [];
   const profile: EditableProfile = style ? { ...style, cornerSettings } : { bevelEnabled: Boolean(contours), bordersEnabled: true, bevelSize: 8, innerCornerBevelSize: 8, onlyRightAngleBevel: false, bevelSpreadAngle: 90, innerCornerSpreadAngle: 90, innerCornerGuidesOutward: true, cornerSettings, borders: [] };
   return {
+    sourceId: source.id,
     label: `${source.name} · ${source.type.replace(/_/g, ' ')}`,
     compatible: true,
     managed: Boolean(style),
@@ -138,7 +140,14 @@ async function selectionPayload(): Promise<UiSelection> {
     preview: contours ? shapePreview(source, contours, cornerSettings) : undefined,
   };
 }
-async function notifySelection(): Promise<void> { post({ type: 'selection', payload: await selectionPayload() }); }
+let mutationInProgress = false;
+let selectionRevision = 0;
+async function notifySelection(): Promise<void> {
+  const revision = ++selectionRevision;
+  if (mutationInProgress) return;
+  const payload = await selectionPayload();
+  if (!mutationInProgress && revision === selectionRevision) post({ type: 'selection', payload });
+}
 
 function readPresets(): Preset[] {
   try {
@@ -426,14 +435,22 @@ async function restoreProfile(): Promise<void> {
   const source = await cleanup(resolved.target.style); if (!source) throw new Error('The original layer could not be found.');
   figma.currentPage.selection = [source]; post({ type: 'notice', tone: 'success', message: 'The original layer was restored.' }); await notifySelection();
 }
-function savePreset(name: string, profile: EditableProfile): void {
+async function savePreset(name: string, profile: EditableProfile): Promise<void> {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error('Enter a name for the preset.');
   const error = validateProfile(profile.bevelEnabled, profile.bordersEnabled, profile.bevelSize, profile.innerCornerBevelSize, profile.bevelSpreadAngle, profile.innerCornerSpreadAngle, profile.borders, profile.cornerSettings);
   if (error) throw new Error(error);
+  const resolved = await resolveTarget();
+  let cornerPreview: ShapePreview | undefined;
+  if (resolved.target) {
+    try {
+      const contours = sourceContours(resolved.target.source);
+      cornerPreview = shapePreview(resolved.target.source, contours, defaultCornerSettings(contours));
+    } catch { /* Borders-only presets do not require corner metadata. */ }
+  }
   const presets = readPresets();
   const existingIndex = presets.findIndex((preset) => preset.name.toLocaleLowerCase() === trimmedName.toLocaleLowerCase());
-  const preset: Preset = { id: existingIndex >= 0 ? presets[existingIndex].id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, geometryVersion: PRESET_GEOMETRY_VERSION, ...cloneValue(profile) };
+  const preset: Preset = { id: existingIndex >= 0 ? presets[existingIndex].id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name: trimmedName, geometryVersion: PRESET_GEOMETRY_VERSION, ...cloneValue(profile), cornerPreview };
   if (existingIndex >= 0) presets[existingIndex] = preset; else presets.push(preset);
   writePresets(presets); postPresets();
   post({ type: 'notice', tone: 'success', message: existingIndex >= 0 ? 'Preset updated.' : 'Preset saved.' });
@@ -441,7 +458,14 @@ function savePreset(name: string, profile: EditableProfile): void {
 async function applyPreset(id: string): Promise<void> {
   const preset = readPresets().find((item) => item.id === id);
   if (!preset) throw new Error('That preset no longer exists.');
-  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.innerCornerBevelSize, preset.onlyRightAngleBevel, preset.bevelSpreadAngle, preset.innerCornerSpreadAngle, preset.innerCornerGuidesOutward, cloneValue(preset.cornerSettings), cloneValue(preset.borders));
+  const resolved = await resolveTarget();
+  if (!resolved.target) throw new Error(resolved.reason ?? 'Select a compatible layer.');
+  let corners = cloneValue(preset.cornerSettings);
+  try {
+    const contours = sourceContours(resolved.target.source);
+    corners = mapPresetCorners(preset, shapePreview(resolved.target.source, contours, defaultCornerSettings(contours)));
+  } catch (error) { if (preset.bevelEnabled) throw error; }
+  await applyProfile(preset.bevelEnabled, preset.bordersEnabled, preset.bevelSize, preset.innerCornerBevelSize, preset.onlyRightAngleBevel, preset.bevelSpreadAngle, preset.innerCornerSpreadAngle, preset.innerCornerGuidesOutward, corners, cloneValue(preset.borders));
   post({ type: 'notice', tone: 'success', message: `Preset “${preset.name}” applied.` });
 }
 function deletePreset(id: string): void {
@@ -452,15 +476,25 @@ function deletePreset(id: string): void {
 }
 
 figma.on('selectionchange', () => { void notifySelection(); });
-figma.ui.onmessage = async (message: UiToPluginMessage) => {
+// Keep Save after Apply in order, including while Figma regenerates the nodes.
+let messageQueue: Promise<void> = Promise.resolve();
+figma.ui.onmessage = (message: UiToPluginMessage) => {
+  messageQueue = messageQueue.then(async () => {
+  const mutatesSelection = ['apply', 'applyPreset', 'restore'].includes(message.type);
+  if (mutatesSelection) { mutationInProgress = true; ++selectionRevision; }
   try {
     if (message.type === 'ready') { await notifySelection(); postPresets(); }
     if (message.type === 'apply') await applyProfile(message.bevelEnabled, message.bordersEnabled, message.bevelSize, message.innerCornerBevelSize, message.onlyRightAngleBevel, message.bevelSpreadAngle, message.innerCornerSpreadAngle, message.innerCornerGuidesOutward, message.cornerSettings, message.borders);
-    if (message.type === 'savePreset') savePreset(message.name, message.profile);
+    if (message.type === 'savePreset') await savePreset(message.name, message.profile);
     if (message.type === 'applyPreset') await applyPreset(message.id);
     if (message.type === 'deletePreset') deletePreset(message.id);
     if (message.type === 'restore') await restoreProfile();
     if (message.type === 'close') figma.closePlugin();
   } catch (error) { post({ type: 'notice', tone: 'error', message: error instanceof Error ? error.message : 'An unexpected error occurred.' }); }
+  finally {
+    if (mutatesSelection) { mutationInProgress = false; await notifySelection(); }
+  }
+  }).catch((error) => { post({ type: 'notice', tone: 'error', message: error instanceof Error ? error.message : 'An unexpected error occurred.' }); });
+  return messageQueue;
 };
 void notifySelection();

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   DEFAULT_BEVEL_SPREAD_ANGLE,
@@ -7,6 +7,8 @@ import {
   MAX_BEVEL_SPREAD_ANGLE,
   MIN_BEVEL_SPREAD_ANGLE,
   makeId,
+  retainCornerSelection,
+  cornerIdsByType,
   normalizeHex,
   type BorderDefinition,
   type CornerSetting,
@@ -56,11 +58,17 @@ function App() {
   const [selectedCornerId, setSelectedCornerId] = useState<string | null>(null);
   const [selectedCornerIds, setSelectedCornerIds] = useState<string[]>([]);
 
+  const sourceIdRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     const listener = (event: MessageEvent<{ pluginMessage?: PluginToUiMessage }>) => {
       const message = event.data.pluginMessage;
       if (!message) return;
       if (message.type === 'selection') {
+        const previousSource = sourceIdRef.current;
+        sourceIdRef.current = message.payload.sourceId;
+        setSelectedCornerIds((current) => retainCornerSelection(previousSource, message.payload, current));
+        setSelectedCornerId((current) => retainCornerSelection(previousSource, message.payload, current ? [current] : [])[0] ?? null);
         setSelection(message.payload);
         setPreview(message.payload.preview ?? null);
         if (message.payload.profile) {
@@ -73,8 +81,6 @@ function App() {
           setInnerCornerSpreadAngle(message.payload.profile.innerCornerSpreadAngle);
           setInnerCornerGuidesOutward(message.payload.profile.innerCornerGuidesOutward);
           setCornerSettings(message.payload.profile.cornerSettings);
-          setSelectedCornerId(message.payload.profile.cornerSettings[0]?.id ?? null);
-          setSelectedCornerIds(message.payload.profile.cornerSettings.slice(0, 1).map((corner) => corner.id));
           setBorders(message.payload.profile.borders);
         } else if (!message.payload.compatible) {
           setBorders([]);
@@ -181,7 +187,10 @@ function App() {
         {preview ? <>
           <div className="preview-toolbar">
             <span>{selectedCornerIds.length} of {preview.corners.length} selected</span>
-            <button className="secondary" disabled={!selection.compatible || selectedCornerIds.length === preview.corners.length} onClick={() => { setSelectedCornerIds(preview.corners.map((corner) => corner.id)); setSelectedCornerId(preview.corners[0]?.id ?? null); }}>Select all</button>
+            <div className="corner-selection-actions">{(['all', 'inner', 'outer'] as const).map((type) => {
+              const ids = cornerIdsByType(preview, type);
+              return <button key={type} className="secondary" disabled={!selection.compatible || ids.length === 0} onClick={() => { setSelectedCornerIds(ids); setSelectedCornerId(ids[0] ?? null); }}>Select {type}</button>;
+            })}</div>
           </div>
           <div className="corner-preview" aria-label="Corner preview">
             <svg viewBox={`${-previewPadding} ${-previewPadding} ${Math.max(preview.width, 1) + previewPadding * 2} ${Math.max(preview.height, 1) + previewPadding * 2}`} preserveAspectRatio="xMidYMid meet">
